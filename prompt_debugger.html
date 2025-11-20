@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🎯 提示词调试系统</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js" defer></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        .code-editor {
+            font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+            background-color: #1e1e1e;
+            color: #d4d4d4;
+        }
+        .json-editor {
+            font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+            background-color: #f6f8fa;
+            border: 1px solid #e1e4e8;
+        }
+        .parameter-input { transition: all 0.3s ease; }
+        .parameter-input:focus { transform: translateY(-2px); box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); }
+        .debug-progress { animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: .5; }
+        }
+        .success-animation { animation: success 0.5s ease-out; }
+        @keyframes success {
+            0% { transform: scale(0.8); opacity: 0; }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); opacity: 1; }
+        }
+    </style>
+</head>
+<body class="bg-gray-50" x-data="promptDebugger()">
+    <!-- 头部导航 -->
+    <header class="bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg">
+        <div class="container mx-auto px-4 py-4">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-3">
+                    <i class="fas fa-code text-2xl"></i>
+                    <h1 class="text-2xl font-bold">🎯 提示词调试系统</h1>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <span class="text-sm opacity-90">
+                        <i class="fas fa-server"></i>
+                        <span id="connection-status" class="ml-1">连接中...</span>
+                    </span>
+                    <button @click="showHelp = !showHelp" class="bg-white bg-opacity-20 hover:bg-opacity-30 px-3 py-1 rounded-lg transition">
+                        <i class="fas fa-question-circle"></i> 帮助
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- 帮助弹窗 -->
+    <div x-show="showHelp" x-transition class="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center">
+        <div class="bg-white rounded-lg p-6 max-w-2xl max-h-screen overflow-y-auto">
+            <h2 class="text-xl font-bold mb-4">使用指南</h2>
+            <div class="space-y-4">
+                <div>
+                    <h3 class="font-semibold text-blue-600">📝 模板管理</h3>
+                    <p class="text-gray-600">创建、编辑和管理提示词模板，支持参数化配置</p>
+                </div>
+                <div>
+                    <h3 class="font-semibold text-green-600">🔍 实时调试</h3>
+                    <p class="text-gray-600">输入参数实时渲染提示词，调用AI模型获取响应</p>
+                </div>
+                <div>
+                    <h3 class="font-semibold text-purple-600">📊 结果分析</h3>
+                    <p class="text-gray-600">查看调试历史，对比不同模板的效果</p>
+                </div>
+            </div>
+            <button @click="showHelp = false" class="mt-4 bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600">
+                关闭
+            </button>
+        </div>
+    </div>
+
+    <!-- 主要内容区 -->
+    <main class="container mx-auto px-4 py-6">
+        <!-- 标签页导航 -->
+        <div class="bg-white rounded-lg shadow-md mb-6">
+            <div class="border-b border-gray-200">
+                <nav class="flex space-x-8 px-6">
+                    <button @click="activeTab = 'templates'"
+                            :class="activeTab === 'templates' ? 'border-blue-500 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700'"
+                            class="py-4 px-1 border-b-2 font-medium text-sm transition">
+                        <i class="fas fa-file-alt mr-2"></i>模板管理
+                    </button>
+                    <button @click="activeTab = 'debug'"
+                            :class="activeTab === 'debug' ? 'border-blue-500 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700'"
+                            class="py-4 px-1 border-b-2 font-medium text-sm transition">
+                        <i class="fas fa-bug mr-2"></i>实时调试
+                    </button>
+                    <button @click="activeTab = 'history'"
+                            :class="activeTab === 'history' ? 'border-blue-500 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700'"
+                            class="py-4 px-1 border-b-2 font-medium text-sm transition">
+                        <i class="fas fa-history mr-2"></i>调试历史
+                    </button>
+                </nav>
+            </div>
+        </div>
+
+        <!-- 模板管理页面 -->
+        <div x-show="activeTab === 'templates'" class="tab-content active">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- 模板列表 -->
+                <div class="lg:col-span-1">
+                    <div class="bg-white rounded-lg shadow-md p-4">
+                        <div class="flex justify-between items-center mb-4">
+                            <h2 class="text-lg font-semibold">模板列表</h2>
+                            <button @click="showCreateTemplate = true"
+                                    class="bg-blue-500 text-white px-3 py-1 rounded hover:bg-blue-600 transition">
+                                <i class="fas fa-plus"></i> 新建
+                            </button>
+                        </div>
+
+                        <!-- 搜索和过滤 -->
+                        <div class="mb-4 space-y-2">
+                            <input type="text" x-model="templateSearch"
+                                   placeholder="搜索模板..."
+                                   class="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500">
+
+                            <select x-model="templateCategory"
+                                    class="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <option value="">所有分类</option>
+                                <option value="node_a">节点A - 请求处理</option>
+                                <option value="node_b">节点B - 响应处理</option>
+                                <option value="summary">总结节点</option>
+                            </select>
+                        </div>
+
+                        <!-- 模板列表 -->
+                        <div class="space-y-2 max-h-96 overflow-y-auto">
+                            <template x-for="template in filteredTemplates" :key="template.id">
+                                <div @click="selectTemplate(template.id)"
+                                     :class="selectedTemplateId === template.id ? 'bg-blue-50 border-blue-500' : 'hover:bg-gray-50'"
+                                     class="p-3 border rounded-lg cursor-pointer transition">
+                                    <div class="font-medium text-sm" x-text="template.name"></div>
+                                    <div class="text-xs text-gray-500 mt-1">
+                                        <span class="inline-block bg-gray-100 px-2 py-1 rounded mr-1" x-text="template.category"></span>
+                                        <span x-text="template.description"></span>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 模板编辑器 -->
+                <div class="lg:col-span-2">
+                    <div class="bg-white rounded-lg shadow-md p-4">
+                        <h2 class="text-lg font-semibold mb-4">模板编辑器</h2>
+
+                        <div x-show="!selectedTemplate" class="text-center py-8 text-gray-500">
+                            <i class="fas fa-file-alt text-4xl mb-4"></i>
+                            <p>选择一个模板开始编辑，或创建新模板</p>
+                        </div>
+
+                        <div x-show="selectedTemplate" class="space-y-4">
+                            <!-- 基本信息 -->
+                            <div class="grid grid-cols-2 gap-4">
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">模板名称</label>
+                                    <input type="text" x-model="editingTemplate.name"
+                                           class="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">分类</label>
+                                    <select x-model="editingTemplate.category"
+                                            class="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                        <option value="node_a">节点A - 请求处理</option>
+                                        <option value="node_b">节点B - 响应处理</option>
+                                        <option value="summary">总结节点</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">描述</label>
+                                <textarea x-model="editingTemplate.description" rows="2"
+                                          class="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+                            </div>
+
+                            <!-- 模板内容 -->
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">模板内容</label>
+                                <div class="relative">
+                                    <textarea x-model="editingTemplate.template_content" rows="12"
+                                              class="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500 code-editor"
+                                              placeholder="使用 {{参数名}} 定义参数，例如：{{request}} {{parameters}}"></textarea>
+                                    <div class="absolute top-2 right-2">
+                                        <button @click="formatTemplate"
+                                                class="bg-gray-600 text-white px-2 py-1 rounded text-xs hover:bg-gray-700">
+                                            <i class="fas fa-magic"></i> 格式化
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- 参数配置 -->
+                            <div>
+                                <div class="flex justify-between items-center mb-2">
+                                    <label class="block text-sm font-medium text-gray-700">参数配置</label>
+                                    <button @click="addParameter"
+                                            class="bg-green-500 text-white px-2 py-1 rounded text-xs hover:bg-green-600">
+                                        <i class="fas fa-plus"></i> 添加参数
+                                    </button>
+                                </div>
+                                <div class="space-y-2">
+                                    <template x-for="(param, index) in editingTemplate.parameters" :key="index">
+                                        <div class="bg-gray-50 p-3 rounded-lg">
+                                            <div class="grid grid-cols-3 gap-2 mb-2">
+                                                <input type="text" x-model="param.name" placeholder="参数名"
+                                                       class="px-2 py-1 border border-gray-300 rounded text-sm">
+                                                <select x-model="param.type"
+                                                        class="px-2 py-1 border border-gray-300 rounded text-sm">
+                                                    <option value="string">字符串</option>
+                                                    <option value="object">对象</option>
+                                                    <option value="array">数组</option>
+                                                    <option value="number">数字</option>
+                                                    <option value="boolean">布尔值</option>
+                                                </select>
+                                                <button @click="removeParameter(index)"
+                                                        class="bg-red-500 text-white px-2 py-1 rounded text-xs hover:bg-red-600">
+                                                    <i class="fas fa-trash"></i>
+                                                </button>
+                                            </div>
+                                            <input type="text" x-model="param.description" placeholder="参数描述"
+                                                   class="w-full px-2 py-1 border border-gray-300 rounded text-xs">
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+
+                            <!-- 操作按钮 -->
+                            <div class="flex justify-end space-x-2">
+                                <button @click="testTemplate"
+                                        class="bg-green-500 text-white px-4 py-2 rounded hover:bg-green-600 transition">
+                                    <i class="fas fa-play"></i> 测试模板
+                                </button>
+                                <button @click="saveTemplate"
+                                        class="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 transition">
+                                    <i class="fas fa-save"></i> 保存模板
+                                </button>
+                                <button @click="deleteTemplate"
+                                        class="bg-red-500 text-white px-4 py-2 rounded hover:bg-red-600 transition">
+                                    <i class="fas fa-trash"></i> 删除模板
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 实时调试页面 -->
+        <div x-show="activeTab === 'debug'" class="tab-content">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- 调试配置 -->
+                <div class="space-y-4">
+                    <!-- 模板选择 -->
+                    <div class="bg-white rounded-lg shadow-md p-4">
+                        <h2 class="text-lg font-semibold mb-4">调试配置</h2>
+
+                        <div class="mb-4">
+                            <label class="block text-sm font-medium text-gray-700 mb-1">选择模板</label>
+                            <select x-model="debugConfig.templateId"
+                                    @change="loadTemplateForDebug"
+                                    class="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <option value="">请选择模板</option>
+                                <template x-for="template in templates" :key="template.id">
+                                    <option :value="template.id" x-text="template.name"></option>
+                                </template>
+                            </select>
+                        </div>
+
+                        <!-- 模型配置 -->
+                        <div class="mb-4">
+                            <label class="block text-sm font-medium text-gray-700 mb-1">AI模型配置</label>
+                            <div class="grid grid-cols-2 gap-2">
+                                <select x-model="debugConfig.modelConfig.provider"
+                                        class="px-3 py-2 border border-gray-300 rounded text-sm">
+                                    <option value="zhipuai">智谱AI</option>
+                                    <option value="ollama">Ollama</option>
+                                </select>
+                                <input type="text" x-model="debugConfig.modelConfig.model"
+                                       placeholder="模型名称"
+                                       class="px-3 py-2 border border-gray-300 rounded text-sm">
+                            </div>
+                            <div class="mt-2 grid grid-cols-2 gap-2">
+                                <input type="number" x-model="debugConfig.modelConfig.temperature"
+                                       step="0.1" min="0" max="1"
+                                       placeholder="Temperature"
+                                       class="px-3 py-2 border border-gray-300 rounded text-sm">
+                                <input type="number" x-model="debugConfig.modelConfig.max_tokens"
+                                       placeholder="Max Tokens"
+                                       class="px-3 py-2 border border-gray-300 rounded text-sm">
+                            </div>
+                        </div>
+
+                        <!-- 参数输入 -->
+                        <div class="mb-4">
+                            <label class="block text-sm font-medium text-gray-700 mb-1">参数输入</label>
+                            <div class="space-y-2">
+                                <template x-for="param in debugTemplate.parameters" :key="param.name">
+                                    <div>
+                                        <label class="text-xs text-gray-600" x-text="param.description || param.name"></label>
+                                        <textarea x-model="debugConfig.parameters[param.name]"
+                                                  :placeholder="param.example || ''"
+                                                  rows="3"
+                                                  class="w-full px-3 py-2 border border-gray-300 rounded text-sm parameter-input"></textarea>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+
+                        <!-- 操作按钮 -->
+                        <div class="flex space-x-2">
+                            <button @click="renderPreview"
+                                    :disabled="!debugConfig.templateId"
+                                    class="flex-1 bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 transition disabled:bg-gray-300">
+                                <i class="fas fa-eye"></i> 预览渲染
+                            </button>
+                            <button @click="startDebug"
+                                    :disabled="!debugConfig.templateId || debugInProgress"
+                                    class="flex-1 bg-green-500 text-white px-4 py-2 rounded hover:bg-green-600 transition disabled:bg-gray-300">
+                                <i class="fas fa-play"></i>
+                                <span x-show="!debugInProgress">开始调试</span>
+                                <span x-show="debugInProgress" class="debug-progress">
+                                    <i class="fas fa-spinner fa-spin"></i> 调试中...
+                                </span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 预览区域 -->
+                    <div class="bg-white rounded-lg shadow-md p-4">
+                        <h3 class="text-lg font-semibold mb-4">渲染预览</h3>
+                        <div class="bg-gray-900 text-green-400 p-4 rounded-lg font-mono text-sm max-h-64 overflow-y-auto">
+                            <pre x-text="renderedPrompt || '选择模板并输入参数后将显示渲染结果...'"></pre>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 调试结果 -->
+                <div class="space-y-4">
+                    <!-- AI响应 -->
+                    <div class="bg-white rounded-lg shadow-md p-4">
+                        <h3 class="text-lg font-semibold mb-4">AI响应</h3>
+                        <div class="bg-gray-50 p-4 rounded-lg min-h-32">
+                            <div x-show="debugResult" class="space-y-3">
+                                <div class="flex justify-between items-center text-sm text-gray-600">
+                                    <span>模型: <span x-text="debugResult.model_used"></span></span>
+                                    <span>耗时: <span x-text="debugResult.execution_time"></span>秒</span>
+                                </div>
+                                <div class="bg-white border border-gray-200 rounded p-3">
+                                    <pre class="whitespace-pre-wrap text-sm" x-text="debugResult.ai_response"></pre>
+                                </div>
+                                <div class="flex space-x-2">
+                                    <button @click="copyResponse"
+                                            class="bg-blue-500 text-white px-3 py-1 rounded text-xs hover:bg-blue-600">
+                                        <i class="fas fa-copy"></i> 复制
+                                    </button>
+                                    <button @click="rateResponse(5)"
+                                            class="bg-green-500 text-white px-3 py-1 rounded text-xs hover:bg-green-600">
+                                        <i class="fas fa-star"></i> 评分
+                                    </button>
+                                    <button @click="saveDebugResult"
+                                            class="bg-purple-500 text-white px-3 py-1 rounded text-xs hover:bg-purple-600">
+                                        <i class="fas fa-save"></i> 保存
+                                    </button>
+                                </div>
+                            </div>
+                            <div x-show="!debugResult" class="text-center text-gray-500 py-8">
+                                <i class="fas fa-robot text-4xl mb-4"></i>
+                                <p>等待AI响应...</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 调试统计 -->
+                    <div class="bg-white rounded-lg shadow-md p-4">
+                        <h3 class="text-lg font-semibold mb-4">调试统计</h3>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div class="text-center">
+                                <div class="text-2xl font-bold text-blue-600" x-text="debugStats.totalSessions">0</div>
+                                <div class="text-sm text-gray-600">总调试次数</div>
+                            </div>
+                            <div class="text-center">
+                                <div class="text-2xl font-bold text-green-600" x-text="debugStats.avgResponseTime">0</div>
+                                <div class="text-sm text-gray-600">平均响应时间(秒)</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 调试历史页面 -->
+        <div x-show="activeTab === 'history'" class="tab-content">
+            <div class="bg-white rounded-lg shadow-md p-4">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-lg font-semibold">调试历史</h2>
+                    <div class="flex space-x-2">
+                        <select x-model="historyFilter.templateId"
+                                @change="loadHistory"
+                                class="px-3 py-2 border border-gray-300 rounded text-sm">
+                            <option value="">所有模板</option>
+                            <template x-for="template in templates" :key="template.id">
+                                <option :value="template.id" x-text="template.name"></option>
+                            </template>
+                        </select>
+                        <button @click="clearHistory"
+                                class="bg-red-500 text-white px-3 py-1 rounded text-sm hover:bg-red-600">
+                            <i class="fas fa-trash"></i> 清空
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 历史记录表格 -->
+                <div class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-200">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">时间</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">模板</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">模型</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">响应时间</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">评分</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody class="bg-white divide-y divide-gray-200">
+                            <template x-for="session in historySessions" :key="session.id">
+                                <tr class="hover:bg-gray-50">
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900" x-text="formatTime(session.created_at)"></td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                                        <span class="bg-blue-100 text-blue-800 px-2 py-1 rounded text-xs" x-text="getTemplateName(session.template_id)"></span>
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900" x-text="session.model_used"></td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900" x-text="session.execution_time + 's'"></td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                                        <div class="flex items-center">
+                                            <template x-for="i in 5" :key="i">
+                                                <i class="fas fa-star"
+                                                   :class="i <= session.rating ? 'text-yellow-400' : 'text-gray-300'"></i>
+                                            </template>
+                                        </div>
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                                        <button @click="viewHistorySession(session.id)"
+                                                class="text-blue-600 hover:text-blue-900 mr-3">
+                                            <i class="fas fa-eye"></i> 查看
+                                        </button>
+                                        <button @click="rerunHistorySession(session)"
+                                                class="text-green-600 hover:text-green-900">
+                                            <i class="fas fa-redo"></i> 重跑
+                                        </button>
+                                    </td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div x-show="historySessions.length === 0" class="text-center py-8 text-gray-500">
+                    <i class="fas fa-history text-4xl mb-4"></i>
+                    <p>暂无调试历史记录</p>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- 创建模板弹窗 -->
+    <div x-show="showCreateTemplate" x-transition class="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center">
+        <div class="bg-white rounded-lg p-6 max-w-2xl w-full mx-4 max-h-screen overflow-y-auto">
+            <h2 class="text-xl font-bold mb-4">创建新模板</h2>
+            <div class="space-y-4">
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">模板名称</label>
+                        <input type="text" x-model="newTemplate.name"
+                               class="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">分类</label>
+                        <select x-model="newTemplate.category"
+                                class="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="node_a">节点A - 请求处理</option>
+                            <option value="node_b">节点B - 响应处理</option>
+                            <option value="summary">总结节点</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">描述</label>
+                    <textarea x-model="newTemplate.description" rows="2"
+                              class="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">模板内容</label>
+                    <textarea x-model="newTemplate.template_content" rows="8"
+                              class="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500 code-editor"
+                              placeholder="使用 {{参数名}} 定义参数"></textarea>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">标签</label>
+                    <input type="text" x-model="newTemplate.tagsInput"
+                           placeholder="用逗号分隔，如: api, testing, automation"
+                           class="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+            </div>
+
+            <div class="flex justify-end space-x-2 mt-6">
+                <button @click="showCreateTemplate = false"
+                        class="bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600">
+                    取消
+                </button>
+                <button @click="createTemplate"
+                        class="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600">
+                    创建模板
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function promptDebugger() {
+            return {
+                activeTab: 'templates',
+                showHelp: false,
+                showCreateTemplate: false,
+
+                // 数据
+                templates: [],
+                selectedTemplateId: null,
+                editingTemplate: {},
+                newTemplate: {
+                    name: '',
+                    category: 'node_a',
+                    description: '',
+                    template_content: '',
+                    tagsInput: ''
+                },
+
+                // 搜索和过滤
+                templateSearch: '',
+                templateCategory: '',
+
+                // 调试配置
+                debugConfig: {
+                    templateId: '',
+                    parameters: {},
+                    modelConfig: {
+                        provider: 'zhipuai',
+                        model: 'GLM-4.6',
+                        temperature: 0.7,
+                        max_tokens: 1000
+                    }
+                },
+                debugTemplate: {},
+                debugInProgress: false,
+                debugResult: null,
+                renderedPrompt: '',
+
+                // 历史记录
+                historySessions: [],
+                historyFilter: {
+                    templateId: ''
+                },
+                debugStats: {
+                    totalSessions: 0,
+                    avgResponseTime: 0
+                },
+
+                // WebSocket连接
+                socket: null,
+                connectionStatus: '连接中...',
+
+                init() {
+                    this.loadTemplates();
+                    this.initWebSocket();
+                },
+
+                initWebSocket() {
+                    this.socket = io();
+
+                    this.socket.on('connect', () => {
+                        this.connectionStatus = '已连接';
+                        console.log('WebSocket连接成功');
+                    });
+
+                    this.socket.on('disconnect', () => {
+                        this.connectionStatus = '已断开';
+                    });
+
+                    this.socket.on('debug_completed', (data) => {
+                        this.debugResult = data;
+                        this.debugInProgress = false;
+                        this.updateDebugStats();
+                        this.showNotification('调试完成！', 'success');
+                    });
+
+                    this.socket.on('debug_error', (data) => {
+                        this.debugInProgress = false;
+                        this.showNotification(`调试失败: ${data.error_message}`, 'error');
+                    });
+                },
+
+                async loadTemplates() {
+                    try {
+                        const response = await fetch('/api/prompt-templates');
+                        const result = await response.json();
+                        if (result.success) {
+                            this.templates = result.data.templates;
+                        }
+                    } catch (error) {
+                        console.error('加载模板失败:', error);
+                        this.showNotification('加载模板失败', 'error');
+                    }
+                },
+
+                get filteredTemplates() {
+                    let filtered = this.templates;
+
+                    if (this.templateSearch) {
+                        const search = this.templateSearch.toLowerCase();
+                        filtered = filtered.filter(t =>
+                            t.name.toLowerCase().includes(search) ||
+                            t.description.toLowerCase().includes(search) ||
+                            t.tags.some(tag => tag.toLowerCase().includes(search))
+                        );
+                    }
+
+                    if (this.templateCategory) {
+                        filtered = filtered.filter(t => t.category === this.templateCategory);
+                    }
+
+                    return filtered;
+                },
+
+                selectTemplate(templateId) {
+                    this.selectedTemplateId = templateId;
+                    const template = this.templates.find(t => t.id === templateId);
+                    if (template) {
+                        this.editingTemplate = JSON.parse(JSON.stringify(template));
+                    }
+                },
+
+                async saveTemplate() {
+                    try {
+                        const method = this.editingTemplate.id ? 'PUT' : 'POST';
+                        const url = this.editingTemplate.id ?
+                            `/api/prompt-templates/${this.editingTemplate.id}` :
+                            '/api/prompt-templates';
+
+                        const response = await fetch(url, {
+                            method: method,
+                            headers: {
+                                'Content-Type': 'application/json'
+                            },
+                            body: JSON.stringify(this.editingTemplate)
+                        });
+
+                        const result = await response.json();
+                        if (result.success) {
+                            this.showNotification('模板保存成功', 'success');
+                            await this.loadTemplates();
+                            if (!this.editingTemplate.id) {
+                                this.showCreateTemplate = false;
+                                this.newTemplate = {
+                                    name: '',
+                                    category: 'node_a',
+                                    description: '',
+                                    template_content: '',
+                                    tagsInput: ''
+                                };
+                            }
+                        }
+                    } catch (error) {
+                        console.error('保存模板失败:', error);
+                        this.showNotification('保存模板失败', 'error');
+                    }
+                },
+
+                async deleteTemplate() {
+                    if (!this.selectedTemplateId) return;
+
+                    if (!confirm('确定要删除这个模板吗？')) return;
+
+                    try {
+                        const response = await fetch(`/api/prompt-templates/${this.selectedTemplateId}`, {
+                            method: 'DELETE'
+                        });
+
+                        const result = await response.json();
+                        if (result.success) {
+                            this.showNotification('模板删除成功', 'success');
+                            this.selectedTemplateId = null;
+                            this.editingTemplate = {};
+                            await this.loadTemplates();
+                        }
+                    } catch (error) {
+                        console.error('删除模板失败:', error);
+                        this.showNotification('删除模板失败', 'error');
+                    }
+                },
+
+                addParameter() {
+                    this.editingTemplate.parameters.push({
+                        name: '',
+                        type: 'string',
+                        description: '',
+                        required: true,
+                        example: ''
+                    });
+                },
+
+                removeParameter(index) {
+                    this.editingTemplate.parameters.splice(index, 1);
+                },
+
+                async testTemplate() {
+                    if (!this.selectedTemplateId) return;
+
+                    // 切换到调试页面
+                    this.activeTab = 'debug';
+                    this.debugConfig.templateId = this.selectedTemplateId;
+                    await this.loadTemplateForDebug();
+                },
+
+                async loadTemplateForDebug() {
+                    if (!this.debugConfig.templateId) return;
+
+                    try {
+                        const response = await fetch(`/api/prompt-templates/${this.debugConfig.templateId}`);
+                        const result = await response.json();
+                        if (result.success) {
+                            this.debugTemplate = result.data;
+
+                            // 初始化参数
+                            this.debugConfig.parameters = {};
+                            this.debugTemplate.parameters.forEach(param => {
+                                this.debugConfig.parameters[param.name] = param.example || '';
+                            });
+                        }
+                    } catch (error) {
+                        console.error('加载模板失败:', error);
+                    }
+                },
+
+                async renderPreview() {
+                    if (!this.debugConfig.templateId) return;
+
+                    try {
+                        const response = await fetch(`/api/prompt-templates/${this.debugConfig.templateId}/render`, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json'
+                            },
+                            body: JSON.stringify({
+                                parameters: this.debugConfig.parameters
+                            })
+                        });
+
+                        const result = await response.json();
+                        if (result.success) {
+                            this.renderedPrompt = result.data.rendered_prompt;
+                            if (!result.data.parameter_validation.valid) {
+                                this.showNotification('参数验证失败', 'warning');
+                            }
+                        }
+                    } catch (error) {
+                        console.error('渲染失败:', error);
+                        this.showNotification('渲染失败', 'error');
+                    }
+                },
+
+                async startDebug() {
+                    if (!this.debugConfig.templateId || this.debugInProgress) return;
+
+                    this.debugInProgress = true;
+                    this.debugResult = null;
+
+                    try {
+                        const response = await fetch(`/api/prompt-templates/${this.debugConfig.templateId}/debug`, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json'
+                            },
+                            body: JSON.stringify({
+                                parameters: this.debugConfig.parameters,
+                                model_config: this.debugConfig.modelConfig
+                            })
+                        });
+
+                        const result = await response.json();
+                        if (!result.success) {
+                            this.debugInProgress = false;
+                            this.showNotification(result.message, 'error');
+                        }
+                    } catch (error) {
+                        this.debugInProgress = false;
+                        console.error('启动调试失败:', error);
+                        this.showNotification('启动调试失败', 'error');
+                    }
+                },
+
+                copyResponse() {
+                    if (!this.debugResult) return;
+
+                    navigator.clipboard.writeText(this.debugResult.ai_response).then(() => {
+                        this.showNotification('已复制到剪贴板', 'success');
+                    });
+                },
+
+                rateResponse(rating) {
+                    // 评分功能可以在这里实现
+                    this.showNotification(`已评分: ${rating}星`, 'success');
+                },
+
+                async saveDebugResult() {
+                    // 保存调试结果功能
+                    this.showNotification('调试结果已保存', 'success');
+                },
+
+                async loadHistory() {
+                    if (!this.historyFilter.templateId) {
+                        // 加载所有历史记录
+                        this.historySessions = [];
+                        return;
+                    }
+
+                    try {
+                        const response = await fetch(`/api/prompt-templates/${this.historyFilter.templateId}/debug-sessions`);
+                        const result = await response.json();
+                        if (result.success) {
+                            this.historySessions = result.data.sessions;
+                        }
+                    } catch (error) {
+                        console.error('加载历史记录失败:', error);
+                    }
+                },
+
+                formatTime(timestamp) {
+                    return new Date(timestamp).toLocaleString();
+                },
+
+                getTemplateName(templateId) {
+                    const template = this.templates.find(t => t.id === templateId);
+                    return template ? template.name : '未知模板';
+                },
+
+                updateDebugStats() {
+                    // 更新调试统计
+                    this.debugStats.totalSessions++;
+                    if (this.debugResult) {
+                        const totalTime = this.debugStats.avgResponseTime * (this.debugStats.totalSessions - 1) + this.debugResult.execution_time;
+                        this.debugStats.avgResponseTime = totalTime / this.debugStats.totalSessions;
+                    }
+                },
+
+                showNotification(message, type = 'info') {
+                    // 简单的通知实现
+                    const colors = {
+                        success: 'bg-green-500',
+                        error: 'bg-red-500',
+                        warning: 'bg-yellow-500',
+                        info: 'bg-blue-500'
+                    };
+
+                    const notification = document.createElement('div');
+                    notification.className = `fixed top-4 right-4 ${colors[type]} text-white px-4 py-2 rounded-lg shadow-lg z-50`;
+                    notification.textContent = message;
+
+                    document.body.appendChild(notification);
+
+                    setTimeout(() => {
+                        notification.remove();
+                    }, 3000);
+                },
+
+                formatTemplate() {
+                    // 格式化模板内容
+                    if (this.editingTemplate.template_content) {
+                        // 简单的格式化
+                        this.editingTemplate.template_content = this.editingTemplate.template_content
+                            .replace(/\s+/g, ' ')
+                            .replace(/\{\{\s*/g, '{{ ')
+                            .replace(/\s*\}\}/g, ' }}');
+                    }
+                },
+
+                async createTemplate() {
+                    try {
+                        // 处理标签
+                        const tags = this.newTemplate.tagsInput
+                            ? this.newTemplate.tagsInput.split(',').map(tag => tag.trim()).filter(tag => tag)
+                            : [];
+
+                        const templateData = {
+                            ...this.newTemplate,
+                            tags
+                        };
+
+                        const response = await fetch('/api/prompt-templates', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json'
+                            },
+                            body: JSON.stringify(templateData)
+                        });
+
+                        const result = await response.json();
+                        if (result.success) {
+                            this.showNotification('模板创建成功', 'success');
+                            this.showCreateTemplate = false;
+                            this.newTemplate = {
+                                name: '',
+                                category: 'node_a',
+                                description: '',
+                                template_content: '',
+                                tagsInput: ''
+                            };
+                            await this.loadTemplates();
+                        }
+                    } catch (error) {
+                        console.error('创建模板失败:', error);
+                        this.showNotification('创建模板失败', 'error');
+                    }
+                },
+
+                clearHistory() {
+                    if (confirm('确定要清空所有调试历史吗？')) {
+                        this.historySessions = [];
+                        this.showNotification('历史记录已清空', 'success');
+                    }
+                },
+
+                viewHistorySession(sessionId) {
+                    // 查看历史会话详情
+                    console.log('查看历史会话:', sessionId);
+                },
+
+                rerunHistorySession(session) {
+                    // 重新运行历史会话
+                    console.log('重新运行会话:', session);
+                }
+            }
+        }
+    </script>
+</body>
+</html>

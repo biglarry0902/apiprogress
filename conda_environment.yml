@@ -1,0 +1,32 @@
+# 记忆节点Conda环境配置文件
+name: api-memory-env
+channels:
+  - conda-forge
+  - pytorch
+  - anaconda
+dependencies:
+  - python=3.9
+  - pip
+  - numpy>=1.21.0
+  - pandas>=1.3.0
+  - matplotlib>=3.5.0
+  - seaborn>=0.11.0
+  - jupyter
+  - pytest
+  - black
+  - flake8
+
+  # 使用pip安装的包
+  - pip:
+    - mem0ai>=0.1.0
+    - chromadb>=0.4.0
+    - openai>=1.0.0
+    - sentence-transformers>=2.0.0
+    - python-dotenv>=0.19.0
+    - tqdm>=4.64.0
+    - colorlog>=6.0.0
+    - pydantic>=2.0.0
+    - faiss-cpu>=1.7.0
+    - weaviate-client>=3.0.0
+    - qdrant-client>=1.0.0
+    - pinecone-client>=2.0.0

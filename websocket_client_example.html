@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebSocket API 测试客户端</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.js"></script>
+    <style>
+        body {
+            font-family: 'Arial', sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+
+        .container {
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+
+        .header {
+            text-align: center;
+            color: #333;
+            margin-bottom: 30px;
+        }
+
+        .upload-section {
+            border: 2px dashed #ddd;
+            border-radius: 8px;
+            padding: 30px;
+            text-align: center;
+            background-color: #fafafa;
+            margin-bottom: 20px;
+        }
+
+        .upload-section.dragover {
+            border-color: #4CAF50;
+            background-color: #e8f5e8;
+        }
+
+        .file-input {
+            margin: 10px 0;
+        }
+
+        .btn {
+            background-color: #4CAF50;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            margin: 5px;
+            font-size: 14px;
+        }
+
+        .btn:hover {
+            background-color: #45a049;
+        }
+
+        .btn:disabled {
+            background-color: #cccccc;
+            cursor: not-allowed;
+        }
+
+        .status {
+            margin: 10px 0;
+            padding: 10px;
+            border-radius: 4px;
+        }
+
+        .status.connected {
+            background-color: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+
+        .status.disconnected {
+            background-color: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+
+        .status.processing {
+            background-color: #d1ecf1;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+        }
+
+        .progress-container {
+            margin: 20px 0;
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 20px;
+            background-color: #f0f0f0;
+            border-radius: 10px;
+            overflow: hidden;
+            margin: 5px 0;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background-color: #4CAF50;
+            transition: width 0.3s ease;
+            border-radius: 10px;
+        }
+
+        .logs {
+            background-color: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 4px;
+            padding: 15px;
+            height: 200px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 12px;
+        }
+
+        .log-entry {
+            margin: 2px 0;
+            padding: 2px 5px;
+            border-radius: 2px;
+        }
+
+        .log-info {
+            background-color: #d9f7be;
+        }
+
+        .log-success {
+            background-color: #f6ffed;
+        }
+
+        .log-error {
+            background-color: #fff2f0;
+        }
+
+        .task-item {
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            padding: 15px;
+            margin: 10px 0;
+            background-color: white;
+        }
+
+        .task-header {
+            display: flex;
+            justify-content: between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+
+        .task-name {
+            font-weight: bold;
+            color: #333;
+        }
+
+        .task-status {
+            padding: 4px 8px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+
+        .status-pending {
+            background-color: #fff3cd;
+            color: #856404;
+        }
+
+        .status-processing {
+            background-color: #cce5ff;
+            color: #004085;
+        }
+
+        .status-completed {
+            background-color: #d4edda;
+            color: #155724;
+        }
+
+        .status-failed {
+            background-color: #f8d7da;
+            color: #721c24;
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 20px;
+        }
+
+        .system-stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-top: 20px;
+        }
+
+        .stat-card {
+            background-color: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 6px;
+            padding: 15px;
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 24px;
+            font-weight: bold;
+            color: #007bff;
+        }
+
+        .stat-label {
+            color: #666;
+            font-size: 14px;
+            margin-top: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1 class="header">🚀 WebSocket API 测试客户端</h1>
+
+        <!-- WebSocket连接状态 -->
+        <div id="connection-status" class="status disconnected">
+            WebSocket: 未连接
+        </div>
+
+        <!-- 文件上传区域 -->
+        <div class="upload-section" id="upload-area">
+            <h3>📤 上传Excel文件</h3>
+            <p>拖拽文件到此处或点击选择文件</p>
+            <div class="file-input">
+                <input type="file" id="file-input" accept=".xlsx,.xls">
+                <button class="btn" onclick="document.getElementById('file-input').click()">选择文件</button>
+            </div>
+            <div class="controls">
+                <label>
+                    输出文件名:
+                    <input type="text" id="output-name" value="result.json" style="padding: 5px; border: 1px solid #ddd; border-radius: 3px;">
+                </label>
+                <label>
+                    并行处理:
+                    <input type="checkbox" id="parallel" checked>
+                </label>
+                <button class="btn" id="upload-btn" disabled>上传处理</button>
+                <button class="btn" id="clear-btn">清除任务</button>
+            </div>
+        </div>
+
+        <!-- 系统状态 -->
+        <div class="container">
+            <h3>📊 系统状态</h3>
+            <div class="system-stats" id="system-stats">
+                <div class="stat-card">
+                    <div class="stat-value" id="active-tasks">0</div>
+                    <div class="stat-label">活跃任务</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="queued-tasks">0</div>
+                    <div class="stat-label">队列任务</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="ws-clients">0</div>
+                    <div class="stat-label">WebSocket客户端</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="max-concurrent">3</div>
+                    <div class="stat-label">最大并发</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 任务列表 -->
+        <div class="container">
+            <h3>📋 任务列表</h3>
+            <div id="tasks-list"></div>
+        </div>
+
+        <!-- 日志输出 -->
+        <div class="container">
+            <h3>📝 实时日志</h3>
+            <div class="logs" id="logs"></div>
+        </div>
+    </div>
+
+    <script>
+        // WebSocket客户端
+        let socket;
+        let tasks = {};
+        let selectedFile = null;
+
+        // 初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            initWebSocket();
+            initFileUpload();
+            initControls();
+            loadSystemStatus();
+        });
+
+        // 初始化WebSocket连接
+        function initWebSocket() {
+            socket = io('http://localhost:5000');
+
+            socket.on('connect', function(data) {
+                updateConnectionStatus('connected', `已连接 (Client ID: ${data.client_id})`);
+                addLog('info', 'WebSocket连接成功');
+
+                // 定期获取系统状态
+                setInterval(loadSystemStatus, 5000);
+            });
+
+            socket.on('disconnect', function() {
+                updateConnectionStatus('disconnected', 'WebSocket断开连接');
+                addLog('error', 'WebSocket断开连接');
+            });
+
+            socket.on('task_update', function(data) {
+                handleTaskUpdate(data);
+            });
+
+            socket.on('task_status_update', function(data) {
+                handleTaskStatusUpdate(data);
+            });
+
+            socket.on('joined_room', function(data) {
+                addLog('info', `已加入任务房间: ${data.task_id}`);
+            });
+        }
+
+        // 初始化文件上传
+        function initFileUpload() {
+            const uploadArea = document.getElementById('upload-area');
+            const fileInput = document.getElementById('file-input');
+
+            // 文件选择
+            fileInput.addEventListener('change', function(e) {
+                const file = e.target.files[0];
+                if (file) {
+                    selectedFile = file;
+                    document.getElementById('upload-btn').disabled = false;
+                    uploadArea.innerHTML = `
+                        <h3>📄 已选择文件</h3>
+                        <p><strong>${file.name}</strong> (${formatFileSize(file.size)})</p>
+                        <div class="controls">
+                            <button class="btn" onclick="document.getElementById('file-input').click()">重新选择</button>
+                            <button class="btn" id="upload-btn" onclick="uploadFile()">上传处理</button>
+                        </div>
+                    `;
+                }
+            });
+
+            // 拖拽上传
+            uploadArea.addEventListener('dragover', function(e) {
+                e.preventDefault();
+                uploadArea.classList.add('dragover');
+            });
+
+            uploadArea.addEventListener('dragleave', function(e) {
+                e.preventDefault();
+                uploadArea.classList.remove('dragover');
+            });
+
+            uploadArea.addEventListener('drop', function(e) {
+                e.preventDefault();
+                uploadArea.classList.remove('dragover');
+
+                const files = e.dataTransfer.files;
+                if (files.length > 0) {
+                    const file = files[0];
+                    if (file.name.endsWith('.xlsx') || file.name.endsWith('.xls')) {
+                        selectedFile = file;
+                        document.getElementById('file-input').files = files;
+                        document.getElementById('upload-btn').disabled = false;
+                        uploadArea.innerHTML = `
+                            <h3>📄 已选择文件</h3>
+                            <p><strong>${file.name}</strong> (${formatFileSize(file.size)})</p>
+                            <div class="controls">
+                                <button class="btn" onclick="document.getElementById('file-input').click()">重新选择</button>
+                                <button class="btn" id="upload-btn" onclick="uploadFile()">上传处理</button>
+                            </div>
+                        `;
+                    } else {
+                        addLog('error', '请选择Excel文件 (.xlsx 或 .xls)');
+                    }
+                }
+            });
+        }
+
+        // 初始化控制按钮
+        function initControls() {
+            document.getElementById('clear-btn').addEventListener('click', clearTasks);
+        }
+
+        // 上传文件
+        async function uploadFile() {
+            if (!selectedFile) {
+                addLog('error', '请先选择文件');
+                return;
+            }
+
+            const outputName = document.getElementById('output-name').value || 'result.json';
+            const parallel = document.getElementById('parallel').checked;
+
+            const formData = new FormData();
+            formData.append('file', selectedFile);
+            formData.append('output_name', outputName);
+            formData.append('parallel', parallel ? 'true' : 'false');
+
+            try {
+                const response = await fetch('http://localhost:5000/api/upload-excel', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const result = await response.json();
+
+                if (result.success) {
+                    const taskData = result.data;
+                    addLog('success', `文件上传成功: ${taskData.file_name}`);
+                    addLog('info', `任务ID: ${taskData.task_id}`);
+                    addLog('info', `队列位置: ${taskData.queue_position}`);
+                    addLog('info', `预估等待时间: ${taskData.estimated_wait_time}秒`);
+
+                    // 创建任务对象
+                    const task = {
+                        id: taskData.task_id,
+                        fileName: taskData.file_name,
+                        status: 'pending',
+                        progress: 0,
+                        logs: []
+                    };
+
+                    tasks[task.id] = task;
+                    addTaskToList(task);
+
+                    // 重置上传区域
+                    selectedFile = null;
+                    document.getElementById('file-input').value = '';
+                    resetUploadArea();
+
+                    // 加入任务房间
+                    socket.emit('join_task_room', { task_id: task.id });
+
+                } else {
+                    addLog('error', `上传失败: ${result.message}`);
+                }
+            } catch (error) {
+                addLog('error', `上传异常: ${error.message}`);
+            }
+        }
+
+        // 处理任务更新
+        function handleTaskUpdate(data) {
+            const taskId = data.task_id;
+            const task = tasks[taskId];
+
+            if (task) {
+                task.status = data.status;
+                task.progress = data.progress.percentage;
+                task.currentStep = data.progress.current_step;
+
+                // 添加日志
+                if (data.logs && data.logs.length > 0) {
+                    data.logs.forEach(log => {
+                        addLog('info', `[${taskId.substring(0, 8)}] ${log.message}`);
+                    });
+                }
+
+                updateTaskInList(task);
+
+                // 处理任务完成
+                if (data.event === 'task_completed') {
+                    addLog('success', `[${taskId.substring(0, 8)}] 任务完成!`);
+                    addLog('info', `[${taskId.substring(0, 8)}] 结果文件大小: ${formatFileSize(data.result_file_size)}`);
+
+                    // 添加下载按钮
+                    addDownloadButton(taskId, task.outputName || 'result.json');
+                }
+                // 处理任务失败
+                else if (data.event === 'task_failed' || data.event === 'task_error') {
+                    addLog('error', `[${taskId.substring(0, 8)}] 任务失败: ${data.error_message}`);
+                }
+            }
+        }
+
+        // 处理任务状态更新
+        function handleTaskStatusUpdate(data) {
+            if (data.event === 'task_not_found') {
+                addLog('warning', `任务不存在: ${data.task_id}`);
+            }
+        }
+
+        // 添加任务到列表
+        function addTaskToList(task) {
+            const tasksList = document.getElementById('tasks-list');
+
+            const taskElement = document.createElement('div');
+            taskElement.className = 'task-item';
+            taskElement.id = `task-${task.id}`;
+
+            taskElement.innerHTML = `
+                <div class="task-header">
+                    <span class="task-name">${task.fileName}</span>
+                    <span class="task-status status-${task.status}">${getStatusText(task.status)}</span>
+                </div>
+                <div class="progress-container">
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="progress-${task.id}" style="width: ${task.progress}%"></div>
+                    </div>
+                    <div id="step-${task.id}">等待处理...</div>
+                </div>
+                <div id="actions-${task.id}"></div>
+            `;
+
+            tasksList.appendChild(taskElement);
+        }
+
+        // 更新任务在列表中
+        function updateTaskInList(task) {
+            const taskElement = document.getElementById(`task-${task.id}`);
+            if (taskElement) {
+                const statusElement = taskElement.querySelector('.task-status');
+                statusElement.className = `task-status status-${task.status}`;
+                statusElement.textContent = getStatusText(task.status);
+
+                const progressElement = document.getElementById(`progress-${task.id}`);
+                if (progressElement) {
+                    progressElement.style.width = `${task.progress}%`;
+                }
+
+                const stepElement = document.getElementById(`step-${task.id}`);
+                if (stepElement && task.currentStep) {
+                    stepElement.textContent = `${task.currentStep} (${task.progress}%)`;
+                }
+            }
+        }
+
+        // 添加下载按钮
+        function addDownloadButton(taskId, fileName) {
+            const actionsElement = document.getElementById(`actions-${taskId}`);
+            if (actionsElement) {
+                actionsElement.innerHTML = `
+                    <button class="btn" onclick="downloadResult('${taskId}')">下载 ${fileName}</button>
+                `;
+            }
+        }
+
+        // 下载结果
+        function downloadResult(taskId) {
+            window.open(`http://localhost:5000/api/download-result/${taskId}`, '_blank');
+        }
+
+        // 清除任务
+        function clearTasks() {
+            tasks = {};
+            document.getElementById('tasks-list').innerHTML = '';
+            addLog('info', '已清除所有任务');
+        }
+
+        // 加载系统状态
+        async function loadSystemStatus() {
+            try {
+                const response = await fetch('http://localhost:5000/api/system-status');
+                const result = await response.json();
+
+                if (result.success) {
+                    const data = result.data;
+                    document.getElementById('active-tasks').textContent = data.task_statistics.active_tasks;
+                    document.getElementById('queued-tasks').textContent = data.task_statistics.queued_tasks;
+                    document.getElementById('ws-clients').textContent = data.websocket_statistics.connected_clients;
+                }
+            } catch (error) {
+                console.error('获取系统状态失败:', error);
+            }
+        }
+
+        // 更新连接状态
+        function updateConnectionStatus(status, message) {
+            const statusElement = document.getElementById('connection-status');
+            statusElement.className = `status ${status}`;
+            statusElement.textContent = `WebSocket: ${message}`;
+        }
+
+        // 添加日志
+        function addLog(type, message) {
+            const logsElement = document.getElementById('logs');
+            const logEntry = document.createElement('div');
+            logEntry.className = `log-entry log-${type}`;
+
+            const timestamp = new Date().toLocaleTimeString();
+            logEntry.innerHTML = `[${timestamp}] ${message}`;
+
+            logsElement.appendChild(logEntry);
+            logsElement.scrollTop = logsElement.scrollHeight;
+        }
+
+        // 获取状态文本
+        function getStatusText(status) {
+            const statusMap = {
+                'pending': '等待中',
+                'processing': '处理中',
+                'completed': '已完成',
+                'failed': '失败'
+            };
+            return statusMap[status] || status;
+        }
+
+        // 格式化文件大小
+        function formatFileSize(bytes) {
+            if (bytes === 0) return '0 Bytes';
+            const k = 1024;
+            const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+        }
+
+        // 重置上传区域
+        function resetUploadArea() {
+            const uploadArea = document.getElementById('upload-area');
+            uploadArea.innerHTML = `
+                <h3>📤 上传Excel文件</h3>
+                <p>拖拽文件到此处或点击选择文件</p>
+                <div class="file-input">
+                    <input type="file" id="file-input" accept=".xlsx,.xls">
+                    <button class="btn" onclick="document.getElementById('file-input').click()">选择文件</button>
+                </div>
+                <div class="controls">
+                    <label>
+                        输出文件名:
+                        <input type="text" id="output-name" value="result.json" style="padding: 5px; border: 1px solid #ddd; border-radius: 3px;">
+                    </label>
+                    <label>
+                        并行处理:
+                        <input type="checkbox" id="parallel" checked>
+                    </label>
+                    <button class="btn" id="upload-btn" disabled>上传处理</button>
+                    <button class="btn" id="clear-btn">清除任务</button>
+                </div>
+            `;
+
+            // 重新绑定事件
+            document.getElementById('file-input').addEventListener('change', function(e) {
+                const file = e.target.files[0];
+                if (file) {
+                    selectedFile = file;
+                    document.getElementById('upload-btn').disabled = false;
+                }
+            });
+
+            document.getElementById('upload-btn').addEventListener('click', uploadFile);
+            document.getElementById('clear-btn').addEventListener('click', clearTasks);
+        }
+    </script>
+</body>
+</html>

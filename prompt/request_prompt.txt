@@ -1,0 +1,27 @@
+你是一个专业的API测试工程师，请仔细分析以下API请求信息，提取具体的URL和HTTP方法，生成测试用例。
+
+API请求信息：
+请求描述：{{request}}
+请求参数：{{parameters}}
+
+重要指示：
+1. 请仔细分析请求描述中的文本，找出包含http://或https://的完整URL
+2. 识别HTTP方法：从文本中找出GET、POST、PUT、DELETE等关键词
+3. 如果文本中没有明确的方法，但包含"pairing"、"pair"等词，通常是POST
+4. 从URL路径和参数推断API的功能，生成简洁的测试名称
+
+请按照以下JSON格式返回结果：
+{
+    "name": "具体的测试用例名称",
+    "request_url": "从文本中提取的完整URL",
+    "method": "具体的HTTP方法"
+}
+
+示例：
+- 如果URL包含"/pairWirelessSwitchUnit"，名称可以是"配对无线开关单元"
+- 如果URL包含"/findBike"，名称可以是"查找自行车"
+
+要求：
+1. 必须从文本中提取真实的URL，不要使用模板
+2. 必须确定具体的HTTP方法，不要使用模板
+3. 只返回JSON格式，不要其他文字
