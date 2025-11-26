@@ -393,6 +393,45 @@ class SimpleTaskManager:
                 output_file=task_info.result_file
             )
 
+            # 设置进度回调函数
+            def progress_callback(progress_data):
+                """工作流进度回调函数"""
+                if self.socketio:
+                    # 🔧 修复：更新任务进度信息
+                    if 'current_case' in progress_data and 'total_cases' in progress_data:
+                        # 计算百分比
+                        if progress_data['total_cases'] > 0:
+                            percentage = (progress_data['current_case'] / progress_data['total_cases']) * 100
+                        else:
+                            percentage = 0
+
+                        # 从工作流获取 message 和 success 字段
+                        message = progress_data.get('message', f"处理用例 {progress_data['current_case']}/{progress_data['total_cases']}")
+                        success = progress_data.get('success', True)
+
+                        # 更新task_info中的进度信息
+                        task_info.progress.update({
+                            'percentage': round(percentage, 1),
+                            'current_step': message,  # 保留 current_step 用于兼容
+                            'message': message,        # 添加 message 字段
+                            'success': success,        # 添加 success 字段
+                            'current_case': progress_data['current_case'],  # 当前用例数
+                            'total_cases': progress_data['total_cases'],    # 总用例数
+                            'processed_cases': progress_data.get('processed_cases', progress_data['current_case']),
+                            'remaining_cases': progress_data.get('remaining_cases', progress_data['total_cases'] - progress_data['current_case'])
+                        })
+
+                    self.socketio.emit('task_update', {
+                        'event': 'case_progress',
+                        'task_id': task_info.task_id,
+                        'status': 'processing',
+                        'progress': task_info.progress,  # 使用更新后的进度信息
+                        'raw_progress': progress_data,    # 保留原始数据用于调试
+                        'timestamp': datetime.now().isoformat()
+                    }, room=task_info.task_id)
+
+            workflow.set_progress_callback(progress_callback)
+
             # 发送任务开始事件
             if self.socketio:
                 self.socketio.emit('task_update', {

@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebSocket进度测试 - API测试用例生成器</title>
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            padding: 40px;
+            max-width: 800px;
+            width: 100%;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 28px;
+        }
+
+        .subtitle {
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+
+        .status {
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            font-weight: 500;
+        }
+
+        .status.connected {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+
+        .status.disconnected {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+
+        .upload-section {
+            margin-bottom: 30px;
+        }
+
+        .file-input-wrapper {
+            position: relative;
+            display: inline-block;
+            width: 100%;
+            margin-bottom: 15px;
+        }
+
+        .file-input {
+            display: none;
+        }
+
+        .file-input-label {
+            display: block;
+            padding: 15px;
+            background: #f8f9fa;
+            border: 2px dashed #dee2e6;
+            border-radius: 10px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .file-input-label:hover {
+            background: #e9ecef;
+            border-color: #667eea;
+        }
+
+        .file-name {
+            margin-top: 10px;
+            color: #666;
+            font-size: 14px;
+        }
+
+        .upload-btn {
+            width: 100%;
+            padding: 15px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+
+        .upload-btn:hover {
+            transform: translateY(-2px);
+        }
+
+        .upload-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .progress-section {
+            margin-top: 30px;
+        }
+
+        .progress-bar-container {
+            background: #e9ecef;
+            border-radius: 10px;
+            height: 30px;
+            overflow: hidden;
+            margin-bottom: 15px;
+        }
+
+        .progress-bar {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+            transition: width 0.5s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 600;
+            font-size: 14px;
+        }
+
+        .progress-info {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 10px;
+            font-size: 14px;
+            color: #666;
+        }
+
+        .messages {
+            max-height: 400px;
+            overflow-y: auto;
+            border: 1px solid #dee2e6;
+            border-radius: 10px;
+            padding: 15px;
+            background: #f8f9fa;
+        }
+
+        .message {
+            padding: 10px;
+            margin-bottom: 10px;
+            border-radius: 8px;
+            font-size: 14px;
+            animation: slideIn 0.3s ease;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateX(-10px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
+        .message.started {
+            background: #cfe2ff;
+            border-left: 4px solid #0d6efd;
+        }
+
+        .message.progress {
+            background: #fff3cd;
+            border-left: 4px solid #ffc107;
+        }
+
+        .message.success {
+            background: #d1e7dd;
+            border-left: 4px solid #198754;
+        }
+
+        .message.completed {
+            background: #d1e7dd;
+            border-left: 4px solid #198754;
+        }
+
+        .message.failed {
+            background: #f8d7da;
+            border-left: 4px solid #dc3545;
+        }
+
+        .message-time {
+            font-size: 12px;
+            color: #999;
+            margin-bottom: 5px;
+        }
+
+        .message-content {
+            color: #333;
+        }
+
+        .emoji {
+            margin-right: 5px;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h1>🚀 API测试用例生成器</h1>
+        <p class="subtitle">WebSocket实时进度监控</p>
+
+        <div id="connectionStatus" class="status disconnected">
+            ❌ WebSocket未连接
+        </div>
+
+        <div class="upload-section">
+            <div class="file-input-wrapper">
+                <input type="file" id="fileInput" class="file-input" accept=".xlsx,.xls">
+                <label for="fileInput" class="file-input-label">
+                    📁 点击选择Excel文件
+                </label>
+                <div id="fileName" class="file-name"></div>
+            </div>
+            <button id="uploadBtn" class="upload-btn" disabled>上传并开始处理</button>
+        </div>
+
+        <div class="progress-section" id="progressSection" style="display: none;">
+            <h3 style="margin-bottom: 15px; color: #333;">处理进度</h3>
+            <div class="progress-info">
+                <span id="progressText">准备中...</span>
+                <span id="caseCount">0/0</span>
+            </div>
+            <div class="progress-bar-container">
+                <div id="progressBar" class="progress-bar" style="width: 0%">0%</div>
+            </div>
+        </div>
+
+        <div class="messages" id="messages">
+            <div class="message" style="background: #e7f3ff; border-left: 4px solid #0066cc;">
+                <div class="message-content">
+                    💡 提示：请上传Excel文件开始测试
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // WebSocket连接
+        const socket = io('http://localhost:5000');
+        let currentTaskId = null;
+
+        // DOM元素
+        const connectionStatus = document.getElementById('connectionStatus');
+        const fileInput = document.getElementById('fileInput');
+        const fileName = document.getElementById('fileName');
+        const uploadBtn = document.getElementById('uploadBtn');
+        const progressSection = document.getElementById('progressSection');
+        const progressBar = document.getElementById('progressBar');
+        const progressText = document.getElementById('progressText');
+        const caseCount = document.getElementById('caseCount');
+        const messages = document.getElementById('messages');
+
+        // WebSocket事件
+        socket.on('connect', () => {
+            connectionStatus.className = 'status connected';
+            connectionStatus.textContent = '✅ WebSocket已连接';
+            uploadBtn.disabled = !fileInput.files.length;
+            addMessage('started', 'WebSocket连接成功');
+        });
+
+        socket.on('disconnect', () => {
+            connectionStatus.className = 'status disconnected';
+            connectionStatus.textContent = '❌ WebSocket已断开';
+            uploadBtn.disabled = true;
+            addMessage('failed', 'WebSocket连接断开');
+        });
+
+        socket.on('task_update', (data) => {
+            const { event, progress, task_id } = data;
+
+            if (event === 'task_started') {
+                progressSection.style.display = 'block';
+                updateProgress(progress.percentage, progress.current_step, 0, 0);
+                addMessage('started', `🚀 任务开始: ${task_id.substring(0, 8)}`);
+            }
+            else if (event === 'case_progress') {
+                // 兼容后端发送的字段名：current_step 或 message
+                const processed_cases = progress.processed_cases || 0;
+                const total_cases = progress.total_cases || 0;
+                const percentage = progress.percentage || 0;
+                const message = progress.message || progress.current_step || '处理中...';
+                const success = progress.success !== undefined ? progress.success : true;
+
+                updateProgress(percentage, message, processed_cases, total_cases);
+
+                const icon = success ? '✅' : '⚠️';
+                addMessage('progress', `${icon} 用例 ${processed_cases}/${total_cases}: ${message}`);
+            }
+            else if (event === 'task_completed') {
+                const { processed_cases, total_cases } = progress;
+                updateProgress(100, '处理完成', processed_cases, total_cases);
+                addMessage('completed', `🎉 任务完成！成功处理 ${processed_cases}/${total_cases} 个用例`);
+                uploadBtn.disabled = false;
+            }
+            else if (event === 'task_failed') {
+                const errorMsg = data.error_message || data.error || '未知错误';
+                addMessage('failed', `❌ 任务失败: ${errorMsg}`);
+                uploadBtn.disabled = false;
+            }
+        });
+
+        // 文件选择
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                fileName.textContent = `已选择: ${file.name}`;
+                uploadBtn.disabled = !socket.connected;
+            } else {
+                fileName.textContent = '';
+                uploadBtn.disabled = true;
+            }
+        });
+
+        // 上传文件
+        uploadBtn.addEventListener('click', async () => {
+            const file = fileInput.files[0];
+            if (!file) return;
+
+            uploadBtn.disabled = true;
+            uploadBtn.textContent = '上传中...';
+
+            const formData = new FormData();
+            formData.append('file', file);
+            formData.append('parallel', 'true');
+            formData.append('output_name', 'websocket_test.json');
+
+            try {
+                const response = await fetch('http://localhost:5000/api/upload-excel', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const result = await response.json();
+
+                if (result.success) {
+                    currentTaskId = result.data.task_id;
+                    socket.emit('join_task_room', { task_id: currentTaskId });
+                    addMessage('started', `📋 任务ID: ${currentTaskId.substring(0, 8)}`);
+                } else {
+                    addMessage('failed', `上传失败: ${result.message}`);
+                    uploadBtn.disabled = false;
+                }
+            } catch (error) {
+                addMessage('failed', `上传错误: ${error.message}`);
+                uploadBtn.disabled = false;
+            } finally {
+                uploadBtn.textContent = '上传并开始处理';
+            }
+        });
+
+        // 更新进度
+        function updateProgress(percentage, text, current, total) {
+            progressBar.style.width = `${percentage}%`;
+            progressBar.textContent = `${percentage}%`;
+            progressText.textContent = text;
+            caseCount.textContent = `${current}/${total}`;
+        }
+
+        // 添加消息
+        function addMessage(type, content) {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${type}`;
+
+            const time = new Date().toLocaleTimeString('zh-CN');
+            messageDiv.innerHTML = `
+                <div class="message-time">${time}</div>
+                <div class="message-content">${content}</div>
+            `;
+
+            messages.appendChild(messageDiv);
+            messages.scrollTop = messages.scrollHeight;
+        }
+    </script>
+</body>
+
+</html>

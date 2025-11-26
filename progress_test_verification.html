@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>进度更新测试 - 修复验证</title>
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 20px;
+        }
+
+        .status {
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            font-weight: 500;
+        }
+
+        .status.connected {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+
+        .status.disconnected {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+
+        .test-section {
+            margin-bottom: 30px;
+        }
+
+        .test-section h2 {
+            color: #555;
+            margin-bottom: 15px;
+            font-size: 18px;
+        }
+
+        .messages {
+            max-height: 500px;
+            overflow-y: auto;
+            border: 1px solid #dee2e6;
+            border-radius: 10px;
+            padding: 15px;
+            background: #f8f9fa;
+        }
+
+        .message {
+            padding: 10px;
+            margin-bottom: 10px;
+            border-radius: 8px;
+            font-size: 14px;
+            font-family: 'Courier New', monospace;
+        }
+
+        .message.info {
+            background: #cfe2ff;
+            border-left: 4px solid #0d6efd;
+        }
+
+        .message.success {
+            background: #d1e7dd;
+            border-left: 4px solid #198754;
+        }
+
+        .message.warning {
+            background: #fff3cd;
+            border-left: 4px solid #ffc107;
+        }
+
+        .message.error {
+            background: #f8d7da;
+            border-left: 4px solid #dc3545;
+        }
+
+        .message-time {
+            font-size: 11px;
+            color: #666;
+            margin-bottom: 5px;
+        }
+
+        .json-display {
+            background: #282c34;
+            color: #abb2bf;
+            padding: 15px;
+            border-radius: 8px;
+            overflow-x: auto;
+            font-family: 'Courier New', monospace;
+            font-size: 13px;
+            line-height: 1.5;
+        }
+
+        .field-check {
+            display: inline-block;
+            padding: 3px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            margin-right: 5px;
+        }
+
+        .field-check.present {
+            background: #d1e7dd;
+            color: #155724;
+        }
+
+        .field-check.missing {
+            background: #f8d7da;
+            color: #721c24;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h1>🔍 进度更新消息测试 - 修复验证</h1>
+
+        <div id="connectionStatus" class="status disconnected">
+            ❌ WebSocket未连接
+        </div>
+
+        <div class="test-section">
+            <h2>📊 接收到的消息</h2>
+            <div class="messages" id="messages"></div>
+        </div>
+    </div>
+
+    <script>
+        const socket = io('http://localhost:5000');
+        const connectionStatus = document.getElementById('connectionStatus');
+        const messages = document.getElementById('messages');
+
+        // WebSocket连接事件
+        socket.on('connect', () => {
+            connectionStatus.className = 'status connected';
+            connectionStatus.textContent = '✅ WebSocket已连接';
+            addMessage('info', 'WebSocket连接成功', {});
+        });
+
+        socket.on('disconnect', () => {
+            connectionStatus.className = 'status disconnected';
+            connectionStatus.textContent = '❌ WebSocket已断开';
+            addMessage('error', 'WebSocket连接断开', {});
+        });
+
+        // 监听任务更新事件
+        socket.on('task_update', (data) => {
+            const { event, progress, task_id, error_message } = data;
+
+            let messageType = 'info';
+            let title = '';
+
+            if (event === 'task_started') {
+                messageType = 'info';
+                title = '🚀 任务开始';
+            } else if (event === 'case_progress') {
+                messageType = 'success';
+                title = '📈 进度更新';
+
+                // 检查必需字段
+                const fieldChecks = checkFields(progress, [
+                    'percentage',
+                    'message',
+                    'current_step',
+                    'success',
+                    'processed_cases',
+                    'total_cases'
+                ]);
+
+                addMessage(messageType, title, data, fieldChecks);
+                return;
+            } else if (event === 'task_completed') {
+                messageType = 'success';
+                title = '🎉 任务完成';
+            } else if (event === 'task_failed') {
+                messageType = 'error';
+                title = '❌ 任务失败';
+            } else {
+                messageType = 'warning';
+                title = `⚠️ 未知事件: ${event}`;
+            }
+
+            addMessage(messageType, title, data);
+        });
+
+        // 检查字段是否存在
+        function checkFields(obj, fields) {
+            return fields.map(field => ({
+                field: field,
+                present: obj && obj[field] !== undefined
+            }));
+        }
+
+        // 添加消息
+        function addMessage(type, title, data, fieldChecks = null) {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${type}`;
+
+            const time = new Date().toLocaleTimeString('zh-CN');
+            let html = `<div class="message-time">${time}</div>`;
+            html += `<div style="font-weight: bold; margin-bottom: 10px;">${title}</div>`;
+
+            // 如果有字段检查，显示检查结果
+            if (fieldChecks) {
+                html += '<div style="margin-bottom: 10px;">';
+                fieldChecks.forEach(check => {
+                    const className = check.present ? 'present' : 'missing';
+                    const icon = check.present ? '✓' : '✗';
+                    html += `<span class="field-check ${className}">${icon} ${check.field}</span>`;
+                });
+                html += '</div>';
+            }
+
+            // 显示JSON数据
+            html += '<div class="json-display">';
+            html += JSON.stringify(data, null, 2)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;');
+            html += '</div>';
+
+            messageDiv.innerHTML = html;
+            messages.appendChild(messageDiv);
+            messages.scrollTop = messages.scrollHeight;
+        }
+
+        // 页面加载时显示说明
+        addMessage('info', '💡 使用说明', {
+            message: '此页面用于测试进度更新消息是否包含所有必需字段',
+            required_fields: [
+                'percentage - 进度百分比',
+                'message - 进度消息（或 current_step）',
+                'success - 是否成功',
+                'processed_cases - 已处理用例数',
+                'total_cases - 总用例数'
+            ],
+            instructions: [
+                '1. 确保服务器正在运行',
+                '2. 上传一个Excel文件开始任务',
+                '3. 观察接收到的进度更新消息',
+                '4. 检查所有必需字段是否都存在'
+            ]
+        });
+    </script>
+</body>
+
+</html>
