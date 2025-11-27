@@ -9,7 +9,7 @@ import json
 import os
 import re
 import requests
-from typing import Dict, Any, Optional, List
+from typing import Dict, Any, Optional, List, Union
 from pathlib import Path
 
 
@@ -294,12 +294,12 @@ class SummaryProcessor:
         template_path = config.get("prompt_template", {}).get("verify_template_path", "prompt/verify_prompt.txt")
         self.prompt_template = PromptTemplate(template_path)
 
-    def process_summary(self, node_a_result: Optional[Dict], node_b_result: Optional[str]) -> Optional[List[Dict]]:
+    def process_summary(self, node_a_result: Optional[Union[Dict, List[Dict]]], node_b_result: Optional[str]) -> Optional[List[Dict]]:
         """
         处理总结节点，合并节点A和节点B的结果
 
         Args:
-            node_a_result: 节点A的结果（包含name, request_url, method）
+            node_a_result: 节点A的结果（可以是单个字典或字典列表）
             node_b_result: 节点B的结果（断言脚本）
 
         Returns:
@@ -308,12 +308,28 @@ class SummaryProcessor:
         try:
             # 准备节点A的结果文本
             if node_a_result:
-                node_a_text = f"""
+                # 处理列表格式（多个测试用例）
+                if isinstance(node_a_result, list):
+                    node_a_text = "测试用例信息：\n"
+                    for idx, item in enumerate(node_a_result, 1):
+                        node_a_text += f"""
+{idx}. 名称: {item.get('name', 'N/A')}
+   请求URL: {item.get('request_url', 'N/A')}
+   HTTP方法: {item.get('method', 'N/A')}
+   请求体: {item.get('body', '')}
+"""
+                # 处理字典格式（单个测试用例，向后兼容）
+                elif isinstance(node_a_result, dict):
+                    node_a_text = f"""
 测试用例信息：
 - 名称: {node_a_result.get('name', 'N/A')}
 - 请求URL: {node_a_result.get('request_url', 'N/A')}
 - HTTP方法: {node_a_result.get('method', 'N/A')}
+- 请求体: {node_a_result.get('body', '')}
 """
+                else:
+                    print(f"警告：节点A返回格式错误，类型为 {type(node_a_result)}")
+                    node_a_text = "节点A返回格式错误"
             else:
                 node_a_text = "节点A处理失败，没有结果"
 
@@ -321,6 +337,8 @@ class SummaryProcessor:
             if node_b_result:
                 node_b_text = f"""
 断言脚本：
+
+
 {node_b_result}
 """
             else:
@@ -410,15 +428,30 @@ class SummaryProcessor:
     def _extract_json_from_response(self, response: str) -> Optional[str]:
         """从响应文本中提取JSON数组"""
         try:
+            # 移除markdown代码块标记
+            cleaned = response.strip()
+            
+            # 移除 ```json 或 ``` 开头
+            if cleaned.startswith('```json'):
+                cleaned = cleaned[7:]  # 移除 ```json
+            elif cleaned.startswith('```'):
+                cleaned = cleaned[3:]  # 移除 ```
+            
+            # 移除 ``` 结尾
+            if cleaned.endswith('```'):
+                cleaned = cleaned[:-3]
+            
+            cleaned = cleaned.strip()
+            
             # 寻找JSON数组的开始和结束
-            json_start = response.find('[')
-            json_end = response.rfind(']') + 1
+            json_start = cleaned.find('[')
+            json_end = cleaned.rfind(']') + 1
 
             if json_start != -1 and json_end > json_start:
-                return response[json_start:json_end]
+                return cleaned[json_start:json_end]
 
             # 如果没有找到JSON数组，尝试解析整个响应
-            return response.strip()
+            return cleaned
 
         except Exception as e:
             print(f"提取JSON失败: {e}")

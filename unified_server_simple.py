@@ -17,6 +17,7 @@ import queue
 from datetime import datetime, timedelta
 from typing import Dict, Any, List, Optional
 from dataclasses import dataclass, asdict
+import pandas as pd
 
 from flask import Flask, request, jsonify, send_file, send_from_directory
 from flask_cors import CORS
@@ -457,6 +458,7 @@ class SimpleTaskManager:
 
             # 使用完整工作流确保所有步骤按正确顺序执行
             success = workflow.run_complete_workflow()
+
 
             if not success:
                 if AI_LOGGER_AVAILABLE:

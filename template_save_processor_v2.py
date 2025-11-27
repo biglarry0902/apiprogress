@@ -60,9 +60,7 @@ class TemplateSaveProcessorV2:
                         "method": case.get("method", "POST"),
                         "endpoint": case.get("request_url", case.get("endpoint", "/api/endpoint")),
                         "params": [],
-                        "headers": {
-                            "Content-Type": "application/json"
-                        },
+                        "headers":[],
                         "preRequestScript": "",
                         "testScript": case.get("test_script", "pm.expect(pm.response.status).toBe(200);"),
                         "auth": {
@@ -113,54 +111,82 @@ class TemplateSaveProcessorV2:
                     with open(self.output_file, 'r', encoding='utf-8') as f:
                         existing_data = json.load(f)
 
-                    # 将新的测试用例添加到现有的第一个文件夹中
-                    if existing_data.get("folders"):
-                        folder = existing_data["folders"][0]
-                        for case in processed_cases:
-                            # 支持SummaryProcessor的输出格式：["name", "request_url", "method", "test_script"]
-                            # 也支持原有格式：["success", "endpoint", "parameters"]
+                    # -------------------------------------------------
+                    # 每次追加都创建一个新的文件夹
+                    # -------------------------------------------------
+                    
+                    # 确定新文件夹的序号
+                    folders = existing_data.get("folders", [])
+                    folder_index = len(folders) + 1
+                    
+                    # 尝试从测试用例中获取更有意义的名称
+                    folder_name = f"Test Case {folder_index}"
+                    
+                    # 创建新文件夹结构
+                    new_folder = {
+                        "v": 9,
+                        "name": folder_name,
+                        "folders": [],
+                        "requests": [],
+                        "headers": [],
+                        "auth": {
+                            "authType": "none",
+                            "authActive": True
+                        }
+                    }
 
-                            # 检查是否是SummaryProcessor格式（有必需的字段）
-                            summary_format = all(field in case for field in ["name", "request_url", "method", "test_script"])
+                    for case in processed_cases:
+                        # 支持SummaryProcessor的输出格式：["name", "request_url", "method", "test_script"]
+                        # 也支持原有格式：["success", "endpoint", "parameters"]
 
-                            # 检查是否是原有格式（有success字段）
-                            legacy_format = case.get("success", False)
+                        # 检查是否是SummaryProcessor格式（有必需的字段）
+                        summary_format = all(field in case for field in ["name", "request_url", "method", "test_script"])
 
-                            if summary_format or legacy_format:
-                                api_request = {
-                                    "v": "15",
-                                    "name": case.get("name", f"Test Case {case.get('id', 'Unknown')}"),
-                                    "method": case.get("method", "POST"),
-                                    "endpoint": case.get("request_url", case.get("endpoint", "/api/endpoint")),
-                                    "params": [],
-                                    "headers": {
-                                        "Content-Type": "application/json"
-                                    },
-                                    "preRequestScript": "",
-                                    "testScript": case.get("test_script", "pm.expect(pm.response.status).toBe(200);"),
-                                    "auth": {
-                                        "authType": "inherit",
-                                        "authActive": True
-                                    },
-                                    "body": {
-                                        "contentType": "application/json",
-                                        "body": case.get("parameters", "{}")
-                                    },
-                                    "requestVariables": [],
-                                    "responses": {}
-                                }
-                                folder["requests"].append(api_request)
+                        # 检查是否是原有格式（有success字段）
+                        legacy_format = case.get("success", False)
 
-                        # 保存更新后的数据
-                        with open(self.output_file, 'w', encoding='utf-8') as f:
-                            json.dump(existing_data, f, indent=2, ensure_ascii=False)
+                        if summary_format or legacy_format:
+                            api_request = {
+                                "v": "15",
+                                "name": case.get("name", f"Test Case {case.get('id', 'Unknown')}"),
+                                "method": case.get("method", "POST"),
+                                "endpoint": case.get("request_url", case.get("endpoint", "/api/endpoint")),
+                                "params": [],
+                                "headers": [],
+                                "preRequestScript": "",
+                                "testScript": case.get("test_script", "pm.expect(pm.response.status).toBe(200);"),
+                                "auth": {
+                                    "authType": "inherit",
+                                    "authActive": True
+                                },
+                                "body": {
+                                    "contentType": "application/json",
+                                    "body": case.get("parameters", "{}")
+                                },
+                                "requestVariables": [],
+                                "responses": {}
+                            }
+                            new_folder["requests"].append(api_request)
 
-                        file_size = os.path.getsize(self.output_file)
-                        print(f"追加保存成功: {self.output_file} ({file_size} 字节)")
-                        return True
-                    else:
-                        # 如果没有文件夹结构，创建新的
-                        return self.save_to_template_format(processed_cases)
+                    # -------------------------------------------------
+                    # 添加调试日志：输出即将追加的内容
+                    # -------------------------------------------------
+                    print("=" * 50)
+                    print(f"[DEBUG] 准备追加的新文件夹 (Name: {new_folder.get('name')})")
+                    print(f"[DEBUG] 包含 {len(new_folder.get('requests', []))} 个请求")
+                    print(f"[DEBUG] 文件夹内容预览:\n{json.dumps(new_folder, ensure_ascii=False, indent=2)}")
+                    print("=" * 50)
+
+                    # 将新文件夹添加到现有数据中
+                    existing_data.setdefault("folders", []).append(new_folder)
+
+                    # 保存更新后的数据
+                    with open(self.output_file, 'w', encoding='utf-8') as f:
+                        json.dump(existing_data, f, indent=2, ensure_ascii=False)
+
+                    file_size = os.path.getsize(self.output_file)
+                    print(f"追加保存成功（新文件夹）: {self.output_file} ({file_size} 字节)")
+                    return True
 
                 except Exception as e:
                     print(f"读取现有文件失败，创建新文件: {e}")

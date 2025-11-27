@@ -369,29 +369,65 @@ class ParallelProcessorA:
             print(f"处理请求时发生异常: {e}")
             return None
 
-    def _parse_ai_response(self, response: str) -> Optional[Dict[str, str]]:
-        """解析AI响应，提取JSON结果"""
+    def _parse_ai_response(self, response: str) -> Optional[Any]:
+        """解析AI响应，支持单对象和数组格式，增强调试输出"""
         try:
             # 清理响应文本，提取JSON部分
             cleaned_response = self._extract_json_from_response(response)
+            print("[DEBUG] cleaned_response:")
+            print(cleaned_response)
 
             if not cleaned_response:
+                print("[DEBUG] cleaned_response is empty")
                 return None
 
             # 解析JSON
-            result = json.loads(cleaned_response)
+            try:
+                result = json.loads(cleaned_response)
+            except Exception as e:
+                print(f"[DEBUG] json.loads 失败: {e}")
+                return None
 
-            # 验证必需字段
+            print(f"[DEBUG] result type: {type(result)}")
+            print(f"[DEBUG] result value: {result}")
+
             required_fields = ["name", "request_url", "method"]
-            for field in required_fields:
-                if field not in result:
-                    print(f"缺少必需字段: {field}")
+
+            # 支持list格式
+            if isinstance(result, list):
+                valid_items = []
+                for idx, item in enumerate(result):
+                    print(f"[DEBUG] item {idx+1}: {item}")
+                    if not isinstance(item, dict):
+                        print(f"第{idx+1}项不是对象，跳过: {item}")
+                        continue
+                    for field in required_fields:
+                        if field not in item:
+                            print(f"第{idx+1}项缺少必需字段: {field}")
+                            break
+                    else:
+                        # method大写
+                        item["method"] = item["method"].upper()
+                        print(f"[DEBUG] item {idx+1} 校验通过: {item}")
+                        valid_items.append(item)
+                if not valid_items:
+                    print("数组中无有效对象")
                     return None
-
-            # 确保method为大写
-            result["method"] = result["method"].upper()
-
-            return result
+                print(f"[DEBUG] valid_items: {valid_items}")
+                return valid_items
+            # 支持单对象
+            elif isinstance(result, dict):
+                print(f"[DEBUG] 单对象: {result}")
+                for field in required_fields:
+                    if field not in result:
+                        print(f"缺少必需字段: {field}")
+                        return None
+                result["method"] = result["method"].upper()
+                print(f"[DEBUG] 单对象校验通过: {result}")
+                return result
+            else:
+                print("AI响应既不是对象也不是数组")
+                return None
 
         except json.JSONDecodeError as e:
             print(f"JSON解析失败: {e}")
@@ -404,22 +440,44 @@ class ParallelProcessorA:
     def _extract_json_from_response(self, response: str) -> Optional[str]:
         """从响应文本中提取JSON部分"""
         try:
+            # 移除markdown代码块标记
+            cleaned = response.strip()
+            
+            # 移除 ```json 或 ``` 开头
+            if cleaned.startswith('```json'):
+                cleaned = cleaned[7:]  # 移除 ```json
+            elif cleaned.startswith('```'):
+                cleaned = cleaned[3:]  # 移除 ```
+            
+            # 移除 ``` 结尾
+            if cleaned.endswith('```'):
+                cleaned = cleaned[:-3]
+            
+            cleaned = cleaned.strip()
+            
+            print(f"[DEBUG] 移除markdown标记后: {cleaned[:100]}...")
+            
             # 首先尝试找到JSON数组
-            json_start = response.find('[')
-            json_end = response.rfind(']') + 1
+            json_start = cleaned.find('[')
+            json_end = cleaned.rfind(']') + 1
 
             if json_start != -1 and json_end > json_start:
-                return response[json_start:json_end]
+                extracted = cleaned[json_start:json_end]
+                print(f"[DEBUG] 提取到JSON数组，长度: {len(extracted)}")
+                return extracted
 
             # 然后尝试找到JSON对象
-            json_start = response.find('{')
-            json_end = response.rfind('}') + 1
+            json_start = cleaned.find('{')
+            json_end = cleaned.rfind('}') + 1
 
             if json_start != -1 and json_end > json_start:
-                return response[json_start:json_end]
+                extracted = cleaned[json_start:json_end]
+                print(f"[DEBUG] 提取到JSON对象，长度: {len(extracted)}")
+                return extracted
 
             # 如果没有找到JSON标记，尝试解析整个响应
-            return response.strip()
+            print(f"[DEBUG] 未找到JSON标记，返回整个清理后的响应")
+            return cleaned
 
         except Exception as e:
             print(f"提取JSON失败: {e}")

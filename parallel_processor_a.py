@@ -359,7 +359,7 @@ class ParallelProcessorA:
 
             if result:
                 print("解析成功的结果：")
-                print(json.dumps(result, ensure_ascii=False, indent=2))
+                print(result)
                 return result
             else:
                 print("解析AI响应失败")
@@ -369,27 +369,27 @@ class ParallelProcessorA:
             print(f"处理请求时发生异常: {e}")
             return None
 
+
     def _parse_ai_response(self, response: str) -> Optional[Dict[str, str]]:
         """解析AI响应，提取JSON结果"""
+        def clean_json_text(text):
+            import re
+            # 去除 markdown 代码块标记
+            text = re.sub(r"^(```json|```|'''json|''')", "", text.strip(), flags=re.IGNORECASE)
+            text = re.sub(r"(```|''')$", "", text.strip(), flags=re.IGNORECASE)
+            return text.strip()
+
         try:
             # 清理响应文本，提取JSON部分
             cleaned_response = self._extract_json_from_response(response)
+            # 新增：去除 markdown/代码块包裹符号
+            cleaned_response = clean_json_text(cleaned_response)
 
             if not cleaned_response:
                 return None
 
             # 解析JSON
             result = json.loads(cleaned_response)
-
-            # 验证必需字段
-            required_fields = ["name", "request_url", "method"]
-            for field in required_fields:
-                if field not in result:
-                    print(f"缺少必需字段: {field}")
-                    return None
-
-            # 确保method为大写
-            result["method"] = result["method"].upper()
 
             return result
 
@@ -404,22 +404,37 @@ class ParallelProcessorA:
     def _extract_json_from_response(self, response: str) -> Optional[str]:
         """从响应文本中提取JSON部分"""
         try:
+            # 移除markdown代码块标记
+            cleaned = response.strip()
+            
+            # 移除 ```json 或 ``` 开头
+            if cleaned.startswith('```json'):
+                cleaned = cleaned[7:]  # 移除 ```json
+            elif cleaned.startswith('```'):
+                cleaned = cleaned[3:]  # 移除 ```
+            
+            # 移除 ``` 结尾
+            if cleaned.endswith('```'):
+                cleaned = cleaned[:-3]
+            
+            cleaned = cleaned.strip()
+            
             # 首先尝试找到JSON数组
-            json_start = response.find('[')
-            json_end = response.rfind(']') + 1
+            json_start = cleaned.find('[')
+            json_end = cleaned.rfind(']') + 1
 
             if json_start != -1 and json_end > json_start:
-                return response[json_start:json_end]
+                return cleaned[json_start:json_end]
 
             # 然后尝试找到JSON对象
-            json_start = response.find('{')
-            json_end = response.rfind('}') + 1
+            json_start = cleaned.find('{')
+            json_end = cleaned.rfind('}') + 1
 
             if json_start != -1 and json_end > json_start:
-                return response[json_start:json_end]
+                return cleaned[json_start:json_end]
 
             # 如果没有找到JSON标记，尝试解析整个响应
-            return response.strip()
+            return cleaned
 
         except Exception as e:
             print(f"提取JSON失败: {e}")
