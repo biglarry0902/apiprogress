@@ -50,6 +50,13 @@ except ImportError:
     print("AI日志记录器不可用")
     AI_LOGGER_AVAILABLE = False
 
+# 导入缓存管理器
+try:
+    from cache_manager import CacheManager
+    CACHE_AVAILABLE = True
+except ImportError as e:
+    print(f"缓存管理器不可用: {e}")
+    CACHE_AVAILABLE = False
 
 def find_available_port(start_port=5000, max_port=5100):
     """寻找可用端口"""
@@ -268,7 +275,7 @@ API请求信息：
 
 class SimpleTaskManager:
     """简化的任务管理器"""
-    def __init__(self, max_concurrent: int = 2, socketio=None):
+    def __init__(self, max_concurrent: int = 2, socketio=None, cache_manager=None):
         self.max_concurrent = max_concurrent
         self.task_queue = queue.Queue()
         self.active_tasks = {}
@@ -276,6 +283,7 @@ class SimpleTaskManager:
         self.executor = ThreadPoolExecutor(max_workers=max_concurrent)
         self.lock = threading.RLock()
         self.socketio = socketio  # 添加socketio属性
+        self.cache_manager = cache_manager # 保存 cache_manager
         self._start_workers()
 
     def _start_workers(self):
@@ -391,7 +399,8 @@ class SimpleTaskManager:
 
             workflow = CompleteWorkflowTest(
                 excel_file=task_info.file_path,
-                output_file=task_info.result_file
+                output_file=task_info.result_file,
+                cache_manager=self.cache_manager
             )
 
             # 设置进度回调函数
@@ -480,11 +489,22 @@ class SimpleTaskManager:
             # 获取工作流统计信息
             workflow_stats = workflow.stats
             total_cases = workflow_stats.get("total_test_cases", 0)
-            processed_cases = workflow_stats.get("parallel_executions", 0)
+            cache_hits = workflow_stats.get("cache_hits", 0)  # 缓存命中的请求数
+            ai_processed = workflow_stats.get("parallel_executions", 0)  # AI 处理的测试用例数
             
-            # 获取成功和失败的用例数
-            successful_cases = workflow_stats.get("summary_success", 0)
-            failed_cases = processed_cases - successful_cases
+            # 获取成功和失败的用例数（统一为测试用例维度）
+            ai_successful = workflow_stats.get("summary_success", 0)  # AI 成功的测试用例数
+            
+            # 计算缓存命中的测试用例数
+            # 如果有缓存命中且没有 AI 处理，说明所有用例都从缓存成功
+            if cache_hits > 0 and ai_processed == 0:
+                cache_successful_cases = total_cases
+            else:
+                cache_successful_cases = 0
+            
+            successful_cases = cache_successful_cases + ai_successful
+            failed_cases = total_cases - successful_cases
+            processed_cases = total_cases  # 已处理的用例数等于总用例数
 
             # 更新进度信息
             task_info.progress.update({
@@ -739,7 +759,18 @@ class UnifiedApp:
 
         # 初始化组件
         self.template_manager = PromptTemplateManager()
-        self.task_manager = SimpleTaskManager(max_concurrent=2, socketio=self.socketio)
+        
+        # 初始化缓存管理器
+        self.cache_manager = None
+        if CACHE_AVAILABLE:
+            try:
+                self.cache_manager = CacheManager()
+                print("缓存管理器初始化成功")
+            except Exception as e:
+                print(f"缓存管理器初始化失败: {e}")
+                self.cache_manager = None
+
+        self.task_manager = SimpleTaskManager(max_concurrent=2, socketio=self.socketio, cache_manager=self.cache_manager)
         self.websocket_clients = {}
 
         if AI_CLIENT_AVAILABLE:
@@ -817,6 +848,45 @@ class UnifiedApp:
                 return jsonify({
                     "success": False,
                     "message": f"健康检查失败: {str(e)}"
+                }), 500
+
+        # 缓存导入路由
+        @self.app.route('/api/cache/import', methods=['POST'])
+        def import_cache():
+            if not self.cache_manager:
+                return jsonify({
+                    "success": False,
+                    "message": "缓存功能未启用"
+                }), 503
+                
+            try:
+                if 'file' not in request.files:
+                    return jsonify({"success": False, "message": "没有找到文件"}), 400
+                    
+                file = request.files['file']
+                if file.filename == '':
+                    return jsonify({"success": False, "message": "文件名为空"}), 400
+                    
+                if not file.filename.endswith('.json'):
+                    return jsonify({"success": False, "message": "只支持 JSON 文件"}), 400
+                    
+                # 读取 JSON 内容
+                content = file.read().decode('utf-8')
+                json_data = json.loads(content)
+                
+                # 执行导入
+                stats = self.cache_manager.import_hoppscotch_json(json_data)
+                
+                return jsonify({
+                    "success": True,
+                    "message": "缓存导入完成",
+                    "data": stats
+                })
+                
+            except Exception as e:
+                return jsonify({
+                    "success": False,
+                    "message": f"导入失败: {str(e)}"
                 }), 500
 
         # Excel处理相关路由

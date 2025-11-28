@@ -122,23 +122,35 @@ class ExcelProcessor:
         """加载Excel工作簿和工作表"""
         try:
             # 获取所有工作表名称
-            all_sheets = pd.ExcelFile(file_path).sheet_names
+            excel_file = pd.ExcelFile(file_path)
+            all_sheets = excel_file.sheet_names
             logger.info(f"工作簿包含工作表: {all_sheets}")
 
-            if sheet_name not in all_sheets:
-                result["errors"].append(f"工作表不存在: {sheet_name}")
+            # 固定读取第 5 个 sheet（索引 4）
+            target_sheet_index = 4
+            
+            if len(all_sheets) <= target_sheet_index:
+                result["errors"].append(f"工作簿中没有第 {target_sheet_index + 1} 个工作表")
+                result["errors"].append(f"可用工作表数量: {len(all_sheets)}")
                 result["errors"].append(f"可用工作表: {all_sheets}")
                 return None
 
+            # 获取第 5 个 sheet 的名称
+            actual_sheet_name = all_sheets[target_sheet_index]
+            logger.info(f"读取第 {target_sheet_index + 1} 个工作表: '{actual_sheet_name}'")
+
             # 读取工作表数据
-            df = pd.read_excel(file_path, sheet_name=sheet_name)
+            df = pd.read_excel(file_path, sheet_name=target_sheet_index)
             actual_columns = list(df.columns)
 
-            logger.info(f"成功加载工作表 '{sheet_name}': {df.shape[0]}行 x {df.shape[1]}列")
+            logger.info(f"成功加载工作表 '{actual_sheet_name}': {df.shape[0]}行 x {df.shape[1]}列")
             logger.info(f"列名: {actual_columns}")
 
             # 更新总行数
             result["total_rows"] = len(df)
+            
+            # 更新 metadata 中的实际 sheet 名称
+            result["metadata"]["sheet_name"] = actual_sheet_name
 
             return df, actual_columns
 
@@ -197,8 +209,14 @@ class ExcelProcessor:
 
     def _extract_row_data(self, row: pd.Series, target_columns: List[str], row_index: int) -> Dict[str, str]:
         """提取单行的目标列数据"""
+        # 尝试提取 testcase_id（テストNo. 列）
+        testcase_id = self._get_cell_value(row, "テストNo.")
+        if not testcase_id:
+            testcase_id = f"TC_{row_index}"
+        
         return {
             "row_index": row_index,
+            "testcase_id": testcase_id,
             "request": self._get_cell_value(row, target_columns[0]),
             "parameters": self._get_cell_value(row, target_columns[1]),
             "response": self._get_cell_value(row, target_columns[2])

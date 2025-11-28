@@ -388,6 +388,20 @@ class ParallelProcessorA:
             if not cleaned_response:
                 return None
 
+            # 修复常见的转义问题
+            # AI 经常在 JSON 字符串中错误使用 \"，需要将其转义
+            # 例如：toBe(\"%\") 中的 \" 在 JSON 中是非法的，应该是 \\"
+            # 简单粗暴的方法：将所有 \" 替换为 \\"
+            # 但要注意不要破坏已经正确转义的内容
+            
+            # 先将 \\" 临时替换为一个占位符
+            placeholder = "___ESCAPED_QUOTE___"
+            cleaned_response = cleaned_response.replace('\\\\"', placeholder)
+            # 然后将剩余的 \" 替换为 \\"
+            cleaned_response = cleaned_response.replace('\\"', '\\\\"')
+            # 最后恢复占位符
+            cleaned_response = cleaned_response.replace(placeholder, '\\\\"')
+
             # 解析JSON
             result = json.loads(cleaned_response)
 
@@ -395,7 +409,7 @@ class ParallelProcessorA:
 
         except json.JSONDecodeError as e:
             print(f"JSON解析失败: {e}")
-            print(f"尝试解析的内容: {cleaned_response}")
+            print(f"尝试解析的内容: {cleaned_response[:500]}...")  # 只打印前500字符
             return None
         except Exception as e:
             print(f"解析响应时发生异常: {e}")
