@@ -369,6 +369,21 @@ class SummaryProcessor:
             result = self._parse_summary_response(ai_response)
 
             if result:
+                # ===================================================
+                # 重要：将 Node A 的 body 字段合并到最终结果中
+                # AI 可能不会返回 body 字段，但我们需要保留它
+                # ===================================================
+                if node_a_result and isinstance(node_a_result, list):
+                    # 创建一个 name -> body 的映射
+                    body_map = {item.get('name'): item.get('body', '') for item in node_a_result}
+                    
+                    # 将 body 添加到结果中
+                    for item in result:
+                        if item.get('name') in body_map:
+                            # 只有当结果中没有 body 或 body 为空时，才从 Node A 补充
+                            if 'body' not in item or not item.get('body'):
+                                item['body'] = body_map[item.get('name')]
+                
                 print("解析成功的测试用例列表：")
                 print(json.dumps(result, ensure_ascii=False, indent=2))
                 return result

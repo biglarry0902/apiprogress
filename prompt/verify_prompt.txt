@@ -11,9 +11,11 @@
 ## request_url更新规则：
 1. 将 http://localhost:8080 替换为 ((localHost)) 变量
 2. 如果request_url中没有 http://localhost:8080，在前面添加 ((localHost)) 变量
-3. 识别request_url中的类似id的内容，将原有id内容替换为 ((id前面的部分加上Id))
+3. 识别request_url中的类似id的内容，将原有id内容替换为 ((id前面的部分加上Id))，这个一定认真检查
    例如：http://localhost:8080/Connection/2aa8699381fe082096578d1ea8685cc7/scanBLE?scanType=SHIMANO
    替换为：((localHost))/Connection/((ConnectionId))/scanBLE?scanType=SHIMANO
+   例如：((localHost))/BLEDevice/((BLEDeviceId))/findBike
+
 
 ## test_script生成规则：
 1. 对于多个请求，如果后面的请求包括变量，需要在前一个请求添加环境设置脚本：

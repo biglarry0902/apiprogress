@@ -481,6 +481,10 @@ class SimpleTaskManager:
             workflow_stats = workflow.stats
             total_cases = workflow_stats.get("total_test_cases", 0)
             processed_cases = workflow_stats.get("parallel_executions", 0)
+            
+            # 获取成功和失败的用例数
+            successful_cases = workflow_stats.get("summary_success", 0)
+            failed_cases = processed_cases - successful_cases
 
             # 更新进度信息
             task_info.progress.update({

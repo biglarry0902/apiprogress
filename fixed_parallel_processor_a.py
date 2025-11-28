@@ -359,7 +359,7 @@ class ParallelProcessorA:
 
             if result:
                 print("解析成功的结果：")
-                print(json.dumps(result, ensure_ascii=False, indent=2))
+                print(result)
                 return result
             else:
                 print("解析AI响应失败")

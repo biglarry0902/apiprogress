@@ -54,13 +54,22 @@ class TemplateSaveProcessorV2:
                 legacy_format = case.get("success", False)
 
                 if summary_format or legacy_format:
+                    # 获取并处理 endpoint（将 (()) 替换为 <<>>）
+                    endpoint = case.get("request_url", case.get("endpoint", "/api/endpoint"))
+                    endpoint = endpoint.replace("((", "<<").replace("))", ">>")
+                    
+                    # 获取并处理 body（将 (()) 替换为 <<>>）
+                    body_content = case.get("body", case.get("parameters", "{}"))
+                    if isinstance(body_content, str):
+                        body_content = body_content.replace("((", "<<").replace("))", ">>")
+                    
                     api_request = {
                         "v": "15",
                         "name": case.get("name", f"Test Case {case.get('id', 'Unknown')}"),
                         "method": case.get("method", "POST"),
-                        "endpoint": case.get("request_url", case.get("endpoint", "/api/endpoint")),
+                        "endpoint": endpoint,
                         "params": [],
-                        "headers":[],
+                        "headers": [],
                         "preRequestScript": "",
                         "testScript": case.get("test_script", "pm.expect(pm.response.status).toBe(200);"),
                         "auth": {
@@ -69,7 +78,7 @@ class TemplateSaveProcessorV2:
                         },
                         "body": {
                             "contentType": "application/json",
-                            "body": case.get("parameters", "{}")
+                            "body": body_content
                         },
                         "requestVariables": [],
                         "responses": {}
@@ -146,11 +155,20 @@ class TemplateSaveProcessorV2:
                         legacy_format = case.get("success", False)
 
                         if summary_format or legacy_format:
+                            # 获取并处理 endpoint（将 (()) 替换为 <<>>）
+                            endpoint = case.get("request_url", case.get("endpoint", "/api/endpoint"))
+                            endpoint = endpoint.replace("((", "<<").replace("))", ">>")
+                            
+                            # 获取并处理 body（将 (()) 替换为 <<>>）
+                            body_content = case.get("body", case.get("parameters", "{}"))
+                            if isinstance(body_content, str):
+                                body_content = body_content.replace("((", "<<").replace("))", ">>")
+                            
                             api_request = {
                                 "v": "15",
                                 "name": case.get("name", f"Test Case {case.get('id', 'Unknown')}"),
                                 "method": case.get("method", "POST"),
-                                "endpoint": case.get("request_url", case.get("endpoint", "/api/endpoint")),
+                                "endpoint": endpoint,
                                 "params": [],
                                 "headers": [],
                                 "preRequestScript": "",
@@ -161,7 +179,7 @@ class TemplateSaveProcessorV2:
                                 },
                                 "body": {
                                     "contentType": "application/json",
-                                    "body": case.get("parameters", "{}")
+                                    "body": body_content
                                 },
                                 "requestVariables": [],
                                 "responses": {}
