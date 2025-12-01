@@ -126,8 +126,10 @@ class TemplateSaveProcessorV2:
                 return None
 
             # 创建文件夹
-            timestamp = datetime.now().strftime('%H%M%S')
-            folder_name = f"Test Case {folder_index}"
+            # 尝试从测试用例中获取 testcase_id
+            testcase_id = test_cases[0].get('testcase_id', f'TC_{datetime.now().strftime("%H%M%S")}') if test_cases else f'TC_{datetime.now().strftime("%H%M%S")}'
+            folder_name = testcase_id
+            
             folder_obj = {
                 "v": 9,
                 "name": folder_name,
@@ -160,8 +162,9 @@ class TemplateSaveProcessorV2:
                 print(f"警告  测试用例 {name} 的request_url为空，跳过")
                 return None
 
-            # 转换URL格式：((localHost)) → <<localHost>>
-            endpoint = request_url.replace('((localHost))', '<<localHost>>')
+            # 转换URL格式：将所有 ((...)) 替换为 <<...>>
+            import re
+            endpoint = re.sub(r'\(\(([^)]+)\)\)', r'<<\1>>', request_url)
 
             # 构建request对象
             request_obj = {

@@ -1,0 +1,53 @@
+version: '3.8'
+
+services:
+  api-processor:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: api-processor
+    ports:
+      - "5000:5000"
+    volumes:
+      # 持久化上传和结果文件
+      - ./uploads:/app/uploads
+      - ./results:/app/results
+      - ./logs:/app/logs
+      # 挂载配置文件（可选，如果需要在容器外修改配置）
+      - ./config.json:/app/config.json
+    environment:
+      - FLASK_ENV=production
+      - PYTHONUNBUFFERED=1
+    restart: unless-stopped
+    networks:
+      - api-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # 如果需要 MySQL 数据库（用于缓存）
+  mysql:
+    image: mysql:5.7
+    container_name: api-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: your_root_password
+      MYSQL_DATABASE: api_cache
+      MYSQL_USER: api_user
+      MYSQL_PASSWORD: your_password
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    networks:
+      - api-network
+    restart: unless-stopped
+
+networks:
+  api-network:
+    driver: bridge
+
+volumes:
+  mysql-data:

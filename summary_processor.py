@@ -404,6 +404,33 @@ class SummaryProcessor:
             if not cleaned_response:
                 return None
 
+            # 修复 JSON 转义问题
+            # AI 经常在 test_script 字段中生成错误的转义序列
+            # 例如：toBe(\"%\") 应该是 toBe(\\\"%\\\")
+            # 策略：在 JSON 字符串值内部，将所有 \" 替换为 \\\"
+            import re
+            
+            # 使用正则表达式找到所有 "test_script": "..." 的内容
+            # 然后在这些内容中修复转义
+            def fix_escapes_in_match(match):
+                field_name = match.group(1)
+                content = match.group(2)
+                # 在内容中，将 \" 替换为 \\\"（但要避免重复转义）
+                # 先将已经正确的 \\\" 临时替换
+                content = content.replace(r'\\\"', '___TEMP_ESCAPE___')
+                # 然后将错误的 \" 替换为 \\\"
+                content = content.replace(r'\"', r'\\\"')
+                # 恢复临时标记
+                content = content.replace('___TEMP_ESCAPE___', r'\\\"')
+                return f'"{field_name}": "{content}"'
+            
+            # 修复 test_script 字段中的转义
+            cleaned_response = re.sub(
+                r'"(test_script)"\s*:\s*"([^"]*(?:\\.[^"]*)*)"',
+                fix_escapes_in_match,
+                cleaned_response
+            )
+
             # 解析JSON数组
             result = json.loads(cleaned_response)
 

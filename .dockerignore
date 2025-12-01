@@ -1,0 +1,53 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+.venv
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# 日志和临时文件
+*.log
+logs/
+*.tmp
+
+# 上传和结果文件（运行时生成）
+uploads/*
+results/*
+!uploads/.gitkeep
+!results/.gitkeep
+
+# 测试文件
+test_*.py
+*_test.py
+tests/
+
+# Git
+.git/
+.gitignore
+.gitattributes
+
+# Docker
+Dockerfile
+.dockerignore
+docker-compose.yml
+
+# 文档
+*.md
+!README.md
+docs/
+
+# 其他
+.DS_Store
+Thumbs.db
+archive/

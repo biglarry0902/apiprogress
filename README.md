@@ -1,152 +1,198 @@
-# API测试用例生成器
+# API 测试用例生成服务
 
-基于Python和LangGraph框架的API测试用例生成工具，从Excel文件读取API用例并生成标准化的测试用例。
+基于 AI 的 API 测试用例自动生成系统，支持从 Excel 文件生成 Hoppscotch 格式的测试用例。
 
 ## 功能特性
 
-- 📊 **Excel读取**: 从指定Excel文件和工作表读取API用例数据
-- 🔄 **智能解析**: 自动解析请求、参数、响应信息
-- 📝 **标准化生成**: 生成结构化的API测试用例
-- ⚡ **LangGraph流程**: 使用状态机处理复杂的工作流程
-- 🛡️ **错误处理**: 完善的错误处理和恢复机制
-- 📈 **处理统计**: 详细的处理时间和结果统计
+- ✅ Excel 文件解析和处理
+- ✅ AI 驱动的测试用例生成（支持 Ollama、智谱AI、OpenRouter）
+- ✅ 数据库缓存机制（MySQL）
+- ✅ WebSocket 实时进度推送
+- ✅ 批量并行处理
+- ✅ Hoppscotch 格式输出
+- ✅ Docker 容器化部署
+
+## 快速开始
+
+### 使用 Docker（推荐）
+
+#### Linux / macOS
+
+```bash
+# 1. 克隆项目
+git clone <repository-url>
+cd apiprocess
+
+# 2. 运行部署脚本
+chmod +x deploy.sh
+./deploy.sh
+```
+
+#### Windows
+
+```cmd
+# 1. 克隆项目
+git clone <repository-url>
+cd apiprocess
+
+# 2. 运行部署脚本
+deploy.bat
+```
+
+### 手动部署
+
+```bash
+# 1. 安装依赖
+pip install -r requirements.txt
+
+# 2. 配置 config.json
+cp config.json.example config.json
+# 编辑 config.json 配置 AI 模型和数据库
+
+# 3. 启动服务
+python unified_server_simple.py
+```
+
+## 使用方法
+
+1. 访问 http://localhost:5000
+2. 上传 Excel 文件（支持 .xlsx 格式）
+3. 等待处理完成
+4. 下载生成的 Hoppscotch JSON 文件
+
+## 配置说明
+
+编辑 `config.json` 文件：
+
+```json
+{
+  "ai_model": {
+    "provider": "ollama",
+    "ollama_base_url": "http://localhost:11434",
+    "model_name": "gemma2:27b"
+  },
+  "mysql": {
+    "host": "localhost",
+    "port": 3306,
+    "user": "api_user",
+    "password": "your_password",
+    "database": "api_cache"
+  }
+}
+```
 
 ## 项目结构
 
 ```
 apiprocess/
-├── main.py                           # 主程序入口
-├── requirements.txt                  # Python依赖
-├── .env.example                     # 环境变量模板
-├── .gitignore                       # Git忽略文件
-├── README.md                        # 项目说明
-├── api.xlsx                         # 输入Excel文件（测试数据）
-├── result.json                      # 输出JSON文件（生成的测试用例）
-├── analyze_excel.py                 # Excel分析工具（调试用）
-└── src/
-    ├── __init__.py
-    ├── state.py                     # 应用状态管理
-    ├── nodes.py                     # LangGraph节点实现
-    ├── graph.py                     # 图配置和创建
-    ├── excel_reader.py              # Excel读取模块
-    └── test_case_generator.py       # 测试用例生成模块
+├── unified_server_simple.py    # 主服务器
+├── complete_workflow_test.py   # 工作流处理器
+├── cache_manager.py            # 缓存管理器
+├── summary_processor.py        # 总结处理器
+├── parallel_processor_a.py     # 并行处理器 A
+├── parallel_processor_b.py     # 并行处理器 B
+├── template_save_processor_v2.py # 模板保存处理器
+├── modules/
+│   └── excel_processor/        # Excel 处理模块
+├── prompt/                     # AI 提示词模板
+├── uploads/                    # 上传文件目录
+├── results/                    # 结果文件目录
+├── Dockerfile                  # Docker 镜像配置
+├── docker-compose.yml          # Docker Compose 配置
+└── requirements.txt            # Python 依赖
+
 ```
 
-## 输入输出格式
+## API 端点
 
-### 输入 (Excel文件)
-- **文件**: `api.xlsx`
-- **工作表**: `pairWirelessSwitchUnit`
-- **关心列**:
-  - `リクエスト` (Request) - API请求信息
-  - `パラメータ` (Parameters) - API参数
-  - `レスポンス` (Response) - API响应期望
-
-### 输出 (JSON文件)
-- **文件**: `result.json`
-- **格式**: 标准化的API测试用例，包含请求方法、端点、参数、期望响应、验证规则等
-
-## 安装和使用
-
-1. **创建虚拟环境**:
-```bash
-python -m venv venv
-# Windows
-venv\Scripts\activate
-# Linux/Mac
-source venv/bin/activate
-```
-
-2. **安装依赖**:
-```bash
-pip install -r requirements.txt
-```
-
-3. **运行程序**:
-```bash
-# 使用LangGraph模式（推荐）
-python main.py
-
-# 使用简单模式（不使用LangGraph）
-python main.py --simple
-```
-
-## 工作流程
-
-使用LangGraph实现的处理流程：
-
-1. **初始化** (initialize)
-   - 检查输入文件存在性
-   - 设置处理参数
-
-2. **Excel读取** (excel_reader)
-   - 加载Excel文件
-   - 提取目标列数据
-   - 生成数据摘要
-
-3. **测试用例生成** (test_generator)
-   - 解析请求数据
-   - 解析参数信息
-   - 解析响应期望
-   - 生成验证规则
-
-4. **输出生成** (output_generator)
-   - 格式化测试用例
-   - 保存到JSON文件
-   - 生成处理统计
-
-5. **验证** (validator)
-   - 验证输出文件
-   - 检查结果完整性
-
-## 示例输出
-
-```json
-{
-  "metadata": {
-    "total_test_cases": 10,
-    "generated_at": "2025-01-05T10:30:00",
-    "generator": "API TestCase Generator",
-    "version": "1.0"
-  },
-  "test_cases": [
-    {
-      "id": 1,
-      "name": "API测试用例_1",
-      "description": "GET /api/wireless/switch",
-      "method": "GET",
-      "endpoint": "/api/wireless/switch",
-      "parameters": {
-        "query_params": {"param1": "value1"},
-        "body_params": {},
-        "headers": {},
-        "path_params": {}
-      },
-      "expected_response": {
-        "status_code": 200,
-        "body": {"status": "success"}
-      },
-      "validation_rules": [
-        {
-          "type": "status_code",
-          "expected": 200,
-          "description": "验证状态码为 200"
-        }
-      ]
-    }
-  ]
-}
-```
+- `GET /` - Web 界面
+- `POST /api/upload-excel` - 上传 Excel 文件
+- `GET /api/download-result/<task_id>` - 下载结果
+- `GET /api/health` - 健康检查
+- `WebSocket /socket.io` - 实时进度推送
 
 ## 开发
 
-- **代码格式化**: `black .`
-- **代码检查**: `flake8 .`
-- **测试**: `pytest`
+### 本地开发
 
-## 扩展
+```bash
+# 安装开发依赖
+pip install -r requirements.txt
 
-可以通过修改以下模块来自定义功能：
-- `src/excel_reader.py`: 自定义Excel读取逻辑
-- `src/test_case_generator.py`: 自定义测试用例生成规则
-- `src/nodes.py`: 自定义LangGraph节点处理逻辑
+# 启动开发服务器
+python unified_server_simple.py
+```
+
+### 运行测试
+
+```bash
+# 运行单元测试
+python -m pytest tests/
+
+# 测试特定模块
+python test_cache_manager.py
+```
+
+## 部署
+
+详细部署文档请查看 [DEPLOYMENT.md](DEPLOYMENT.md)
+
+### Docker 部署
+
+```bash
+# 构建镜像
+docker-compose build
+
+# 启动服务
+docker-compose up -d
+
+# 查看日志
+docker-compose logs -f
+```
+
+## 故障排查
+
+### 常见问题
+
+1. **AI 模型连接失败**
+   - 检查 Ollama 是否运行：`curl http://localhost:11434/api/tags`
+   - 检查 config.json 中的 URL 配置
+
+2. **数据库连接失败**
+   - 确保 MySQL 服务运行
+   - 检查数据库凭据
+   - 运行 `reset_db_table.py` 初始化表结构
+
+3. **Excel 解析失败**
+   - 确保 Excel 文件格式正确
+   - 检查工作表索引配置（默认第 5 个工作表）
+
+## 性能优化
+
+- 启用数据库缓存以加速重复请求
+- 调整并发处理数量（默认 3）
+- 使用 SSD 存储提高 I/O 性能
+
+## 安全建议
+
+- 修改默认数据库密码
+- 在生产环境使用 HTTPS
+- 限制文件上传大小
+- 定期备份数据库
+
+## 许可证
+
+[MIT License](LICENSE)
+
+## 贡献
+
+欢迎提交 Issue 和 Pull Request！
+
+## 联系方式
+
+如有问题，请联系技术支持。
+
+---
+
+**版本**: 1.0.0  
+**最后更新**: 2025-12-01
